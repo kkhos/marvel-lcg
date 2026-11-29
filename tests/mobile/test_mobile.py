@@ -318,9 +318,20 @@ class MobileRegression(unittest.TestCase):
                 const three=read();
                 MobileCardFocus.setPhase('Enemy Activation',2);
                 const villain=read();
-                return {solo,first,second,three,villain};
+                MobileCardFocus.syncAskingPlayers([0,1],true);
+                MobileCardFocus.setPhase('Resolve Mulligans',2);
+                MobileCardFocus.setPromptPlayer(0);
+                const mulliganFirst=read();
+                MobileCardFocus.syncAskingPlayers([1]);
+                MobileCardFocus.setPromptPlayer(1);
+                const mulliganSecond=read();
+                MobileCardFocus.syncAskingPlayers([]);
+                const mulliganDone=read();
+                const doneOwner=document.body.dataset.focusPlayer??null;
+                return {solo,first,second,three,villain,mulliganFirst,mulliganSecond,mulliganDone,doneOwner};
             } finally {
                 nodes.forEach(n=>n.remove());
+                MobileCardFocus.syncAskingPlayers([],true);
                 MobileCardFocus.setPhase('Resolve Mulligans',1);
             }
         }""")
@@ -331,6 +342,12 @@ class MobileRegression(unittest.TestCase):
             self.assertAlmostEqual(result["second"][second],result["solo"][second],places=5)
             self.assertAlmostEqual(result["three"][first],result["three"][second],places=5)
             self.assertAlmostEqual(result["villain"][first],result["villain"][second],places=5)
+            self.assertAlmostEqual(result["mulliganFirst"][first],result["first"][first],places=5)
+            self.assertAlmostEqual(result["mulliganFirst"][second],result["first"][second],places=5)
+            self.assertAlmostEqual(result["mulliganSecond"][first],result["second"][first],places=5)
+            self.assertAlmostEqual(result["mulliganSecond"][second],result["second"][second],places=5)
+            self.assertAlmostEqual(result["mulliganDone"][first],result["mulliganDone"][second],places=5)
+        self.assertIsNone(result["doneOwner"])
         self.assertEqual(self.errors, [])
 
     def test_two_player_temporary_focus(self):
