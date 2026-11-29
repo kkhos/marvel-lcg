@@ -16,6 +16,7 @@ import { ErrorDialog } from './error_dialog.js'
 import { MouseSync } from './mouse.js'
 import { FullSearchPresentation } from './full_search_presentation.js'
 import { MobileForecast } from './mobile-forecast.js'
+import { MobileCardFocus } from './mobile-card-focus.js'
 import { askSummary } from './mobile-prompt.js'
 
 function showRes() {
@@ -256,6 +257,7 @@ export class Client {
         UI.setDebugMessage('debug', data.debug_message)
 
         Game.asking_players = data.ask_players
+        MobileCardFocus.syncAskingPlayers(data.ask_players, UI.last_game_id != data.game_id || data.render_id == -1)
         Replay.setWatching(data.is_replay === true)
         Game.full_search_presentation_players = data.full_search_presentation_players
         const fullSearchPreferenceChanged = (
@@ -637,6 +639,8 @@ export class Client {
                 Effect.response_json_ask = new AskOptionPayload(JSON.parse(this.responseText))
                 if( Effect.response_json_ask.options.length > 0 )
                 {
+                    // The option owner disambiguates simultaneous response windows.
+                    MobileCardFocus.setPromptPlayer(Effect.response_json_ask.options[0].bind_player_id);
                     if( Setting.is_hot_seat ) {
                         // The returned option is authoritative when multiple
                         // hotseat players are waiting for input. The asking-player

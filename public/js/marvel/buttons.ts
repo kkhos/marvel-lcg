@@ -4,6 +4,7 @@ import { Setting, ButtonSetting, ClientPreferences } from './settings.js'
 import { Game } from './game.js'
 import { Cards } from './cards.js'
 import { UI } from './ui.js'
+import { MobileCardFocus } from './mobile-card-focus.js'
 import { HistoryLog } from './history.js'
 import { SelectStep } from './select.js'
 import { Effect } from './effect.js'
@@ -489,6 +490,7 @@ export class Button{
     }
 
     static focusPlayer(num: number) {
+        MobileCardFocus.toggleManualPlayer(num)
         UI.focusOnPlayer(num)
         Button.updateFullSearchButton()
     }

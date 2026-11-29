@@ -333,6 +333,51 @@ class MobileRegression(unittest.TestCase):
             self.assertAlmostEqual(result["villain"][first],result["villain"][second],places=5)
         self.assertEqual(self.errors, [])
 
+    def test_two_player_temporary_focus(self):
+        self.start_game()
+        result = self.page.evaluate("""async () => {
+            const {MobileCardFocus: F}=await import('/public/js/marvel/mobile-card-focus.js');
+            const read=()=>document.body.dataset.focusPlayer??null;
+            F.syncAskingPlayers([],true);
+            F.setPhase('Player 1 Turn',2);
+            const initial=read();
+            F.syncAskingPlayers([1]);
+            const interrupt=read();
+            F.setPromptPlayer(1);
+            const choice=read();
+            F.syncAskingPlayers([]);
+            const restored=read();
+            F.toggleManualPlayer(1);
+            const manual=read();
+            F.toggleManualPlayer(1);
+            const manualOff=read();
+            F.toggleManualPlayer(1);
+            F.setPhase('Player 2 Turn',2);
+            const nextTurn=read();
+            F.syncAskingPlayers([0,1]);
+            F.setPromptPlayer(0);
+            const simultaneous=read();
+            F.syncAskingPlayers([]);
+            F.setPhase('Enemy Activation',2);
+            const villain=read();
+            F.syncAskingPlayers([1]);
+            F.setPromptPlayer(1);
+            const defense=read(), phase=document.body.dataset.cardFocus;
+            F.syncAskingPlayers([]);
+            const afterDefense=read();
+            F.setPhase('Player 1 Turn',1);
+            F.syncAskingPlayers([0]);
+            const solo=read();
+            F.syncAskingPlayers([],true);
+            F.setPhase('Resolve Mulligans',1);
+            return {initial,interrupt,choice,restored,manual,manualOff,nextTurn,
+                simultaneous,villain,defense,phase,afterDefense,solo};
+        }""")
+        self.assertEqual(result, {"initial":"0","interrupt":"1","choice":"1","restored":"0",
+            "manual":"1","manualOff":"0","nextTurn":"1","simultaneous":"0","villain":None,
+            "defense":"1","phase":"villain","afterDefense":None,"solo":None})
+        self.assertEqual(self.errors, [])
+
     def test_mobile_long_ability_choices(self):
         self.start_game()
         self.page.evaluate("""async () => {
