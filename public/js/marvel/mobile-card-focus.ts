@@ -21,7 +21,8 @@ export class MobileCardFocus {
         this.playerCount = playerCount;
         const turn = /^Player (\d+) Turn$/.exec(phase);
         this.turnPlayer = turn ? Number(turn[1]) - 1 : -1;
-        this.phase = phase === 'Resolve Mulligans' && playerCount === 2 ? 'mulligan' :
+        this.phase = playerCount === 2 && ['End Phase','Player Turn End'].includes(phase) ? 'discard' :
+            phase === 'Resolve Mulligans' && playerCount === 2 ? 'mulligan' :
             /^Player(?: \d+)? Turn$/.test(phase) ? 'player' :
             ['Main Scheme Place Threat','Enemy Activation','Deal Encounter Cards','Reveal Encounter Cards'].includes(phase)
                 ? 'villain' : 'neutral';
@@ -60,7 +61,7 @@ export class MobileCardFocus {
             const player = this.manualPlayer >= 0 ? this.manualPlayer :
                 this.promptPlayer >= 0 ? this.promptPlayer : this.turnPlayer;
             if (this.enabled && this.playerCount === 2 &&
-                ['player','villain','mulligan'].includes(this.phase) && (player === 0 || player === 1)) {
+                ['player','villain','mulligan','discard'].includes(this.phase) && (player === 0 || player === 1)) {
                 document.body.dataset.focusPlayer = String(player);
             } else {
                 delete document.body.dataset.focusPlayer;

@@ -686,24 +686,24 @@ body.mobile-layout #option-buttons.mac-popup-active { visibility: hidden; }
 /* Mobile card focus: geometry is presentation-only, leaving engine card IDs,
    areas, target highlights, drag handlers and desktop transforms unchanged. */
 body.mobile-layout #scene .card .info > div:has(>span.trait) { display:none!important; }
-body.mobile-layout:is([data-card-focus="player"],[data-card-focus="villain"][data-focus-player],[data-card-focus="mulligan"][data-focus-player]) #player-all-hand-cards,
+body.mobile-layout:is([data-card-focus="player"],[data-card-focus="villain"][data-focus-player],[data-card-focus="mulligan"][data-focus-player],[data-card-focus="discard"][data-focus-player]) #player-all-hand-cards,
 body.mobile-layout:not([data-card-focus="off"])[data-selection-step="cost"] #player-all-hand-cards {
     --focus-hand-scale: 1.76; --focus-hand-spread: 1;
 }
-body.mobile-layout:is([data-card-focus="player"],[data-card-focus="villain"][data-focus-player],[data-card-focus="mulligan"][data-focus-player],[data-selection-step="cost"]):not([data-card-focus="off"])
+body.mobile-layout:is([data-card-focus="player"],[data-card-focus="villain"][data-focus-player],[data-card-focus="mulligan"][data-focus-player],[data-card-focus="discard"][data-focus-player],[data-selection-step="cost"]):not([data-card-focus="off"])
     #player-all-hand-cards:is([data-focus-count="1"],[data-focus-count="2"],[data-focus-count="3"],[data-focus-count="4"]) {
     --focus-hand-scale: 1.92;
 }
-body.mobile-layout:is([data-card-focus="player"],[data-card-focus="villain"][data-focus-player],[data-card-focus="mulligan"][data-focus-player],[data-selection-step="cost"]):not([data-card-focus="off"])
+body.mobile-layout:is([data-card-focus="player"],[data-card-focus="villain"][data-focus-player],[data-card-focus="mulligan"][data-focus-player],[data-card-focus="discard"][data-focus-player],[data-selection-step="cost"]):not([data-card-focus="off"])
     #player-all-hand-cards:has(> .card:nth-child(7 of .card:not(.hide))) {
     --focus-hand-scale: 1.44; --focus-hand-spread: .5;
 }
-body.mobile-layout:is([data-card-focus="player"],[data-card-focus="villain"][data-focus-player],[data-card-focus="mulligan"][data-focus-player],[data-selection-step="cost"]):not([data-card-focus="off"])
+body.mobile-layout:is([data-card-focus="player"],[data-card-focus="villain"][data-focus-player],[data-card-focus="mulligan"][data-focus-player],[data-card-focus="discard"][data-focus-player],[data-selection-step="cost"]):not([data-card-focus="off"])
     #player-all-hand-cards:has(> .card:nth-child(10 of .card:not(.hide))) {
     --focus-hand-scale: 1.22; --focus-hand-spread: 0;
 }
 /* If both upper player rows are occupied, reserve their vertical space. */
-body.mobile-layout:is([data-card-focus="player"],[data-card-focus="villain"][data-focus-player],[data-card-focus="mulligan"][data-focus-player]):has(#player-all-allies > .card:not(.hide)):has(#player-all-supports > .card:not(.hide))
+body.mobile-layout:is([data-card-focus="player"],[data-card-focus="villain"][data-focus-player],[data-card-focus="mulligan"][data-focus-player],[data-card-focus="discard"][data-focus-player]):has(#player-all-allies > .card:not(.hide)):has(#player-all-supports > .card:not(.hide))
     #player-all-hand-cards { --focus-hand-scale: 1.42; }
 body.mobile-layout #player-all-hand-cards .card,
 body.mobile-layout #player-all-hand-cards:hover .card {
@@ -715,17 +715,17 @@ body.mobile-layout #player-all-hand-cards .card.selected {
     transform: translate3d(calc(var(--left) + var(--focus-hand-offset,0px) * var(--focus-hand-spread,0)),calc(var(--top) - 20px),var(--t-z))
         rotate(0) scale(calc(var(--focus-hand-scale,1.22) * var(--focus-owner-scale,1)));
 }
-body.mobile-layout:is([data-card-focus="player"],[data-card-focus="villain"][data-focus-player],[data-card-focus="mulligan"][data-focus-player]) #scene :is(#player-all-area-hero,#player-all-allies,#player-all-supports) > .card:not(.hide):not(.moving) {
+body.mobile-layout:is([data-card-focus="player"],[data-card-focus="villain"][data-focus-player],[data-card-focus="mulligan"][data-focus-player],[data-card-focus="discard"][data-focus-player]) #scene :is(#player-all-area-hero,#player-all-allies,#player-all-supports) > .card:not(.hide):not(.moving) {
     --focus-board-scale: 1.23; --focus-board-rise: -50px;
 }
-body.mobile-layout:is([data-card-focus="player"],[data-card-focus="villain"][data-focus-player],[data-card-focus="mulligan"][data-focus-player]) #scene #player-all-area-hero > .card:not(.hide):not(.moving) {
+body.mobile-layout:is([data-card-focus="player"],[data-card-focus="villain"][data-focus-player],[data-card-focus="mulligan"][data-focus-player],[data-card-focus="discard"][data-focus-player]) #scene #player-all-area-hero > .card:not(.hide):not(.moving) {
     --focus-board-rise: -105px;
 }
-body.mobile-layout:is([data-card-focus="player"],[data-card-focus="villain"][data-focus-player],[data-card-focus="mulligan"][data-focus-player]):has(#player-all-allies > .card:not(.hide)):has(#player-all-supports > .card:not(.hide))
+body.mobile-layout:is([data-card-focus="player"],[data-card-focus="villain"][data-focus-player],[data-card-focus="mulligan"][data-focus-player],[data-card-focus="discard"][data-focus-player]):has(#player-all-allies > .card:not(.hide)):has(#player-all-supports > .card:not(.hide))
     #scene :is(#player-all-area-hero,#player-all-allies,#player-all-supports) > .card:not(.hide):not(.moving) {
     --focus-board-scale: 1.08; --focus-board-rise: -25px;
 }
-body.mobile-layout:is([data-card-focus="player"],[data-card-focus="villain"][data-focus-player],[data-card-focus="mulligan"][data-focus-player]) #scene :is(#player-all-area-hero,#player-all-allies,#player-all-supports)
+body.mobile-layout:is([data-card-focus="player"],[data-card-focus="villain"][data-focus-player],[data-card-focus="mulligan"][data-focus-player],[data-card-focus="discard"][data-focus-player]) #scene :is(#player-all-area-hero,#player-all-allies,#player-all-supports)
     :is(.card:nth-child(5 of .card:not(.hide)),.card:has(~ .card:nth-child(5 of .card:not(.hide)))) {
     --focus-board-scale: 1.08;
 }
@@ -828,9 +828,9 @@ body.mobile-layout #scene .area .card.type-status-card:not(.moving) .face .image
 /* Two-player turn emphasis. 100% means the existing enlarged player-phase
    scale, not the unscaled desktop card. Keep board/hand coordinates, card
    IDs, highlights and selection behavior intact; only the other owner shrinks. */
-body.mobile-layout:is([data-card-focus="player"],[data-card-focus="villain"],[data-card-focus="mulligan"])[data-focus-player="0"] #scene
+body.mobile-layout:is([data-card-focus="player"],[data-card-focus="villain"],[data-card-focus="mulligan"],[data-card-focus="discard"])[data-focus-player="0"] #scene
     :is(#player-all-area-hero > .card.has-mobile-hud,#player-all-hand-cards > .card):has(> .face.control_player_1),
-body.mobile-layout:is([data-card-focus="player"],[data-card-focus="villain"],[data-card-focus="mulligan"])[data-focus-player="1"] #scene
+body.mobile-layout:is([data-card-focus="player"],[data-card-focus="villain"],[data-card-focus="mulligan"],[data-card-focus="discard"])[data-focus-player="1"] #scene
     :is(#player-all-area-hero > .card.has-mobile-hud,#player-all-hand-cards > .card):has(> .face.control_player_0) {
     --focus-owner-scale: .75;
 }

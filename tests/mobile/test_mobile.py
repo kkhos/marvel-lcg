@@ -328,7 +328,23 @@ class MobileRegression(unittest.TestCase):
                 MobileCardFocus.syncAskingPlayers([]);
                 const mulliganDone=read();
                 const doneOwner=document.body.dataset.focusPlayer??null;
-                return {solo,first,second,three,villain,mulliganFirst,mulliganSecond,mulliganDone,doneOwner};
+                MobileCardFocus.setPhase('End Phase',2);
+                MobileCardFocus.syncAskingPlayers([0,1]);
+                MobileCardFocus.setPromptPlayer(0);
+                const discardFirst=read();
+                MobileCardFocus.syncAskingPlayers([1]);
+                MobileCardFocus.setPromptPlayer(1);
+                const discardSecond=read();
+                MobileCardFocus.setPhase('Player Turn End',2);
+                const turnEndDiscard=read();
+                MobileCardFocus.syncAskingPlayers([]);
+                const discardDone=read();
+                const discardDoneOwner=document.body.dataset.focusPlayer??null;
+                MobileCardFocus.setPhase('End Phase',1);
+                MobileCardFocus.syncAskingPlayers([0]);
+                const soloDiscard=read();
+                const soloDiscardOwner=document.body.dataset.focusPlayer??null;
+                return {solo,first,second,three,villain,mulliganFirst,mulliganSecond,mulliganDone,doneOwner,discardFirst,discardSecond,turnEndDiscard,discardDone,discardDoneOwner,soloDiscard,soloDiscardOwner};
             } finally {
                 nodes.forEach(n=>n.remove());
                 MobileCardFocus.syncAskingPlayers([],true);
@@ -347,7 +363,17 @@ class MobileRegression(unittest.TestCase):
             self.assertAlmostEqual(result["mulliganSecond"][first],result["second"][first],places=5)
             self.assertAlmostEqual(result["mulliganSecond"][second],result["second"][second],places=5)
             self.assertAlmostEqual(result["mulliganDone"][first],result["mulliganDone"][second],places=5)
+            self.assertAlmostEqual(result["discardFirst"][first],result["first"][first],places=5)
+            self.assertAlmostEqual(result["discardFirst"][second],result["first"][second],places=5)
+            self.assertAlmostEqual(result["discardSecond"][first],result["second"][first],places=5)
+            self.assertAlmostEqual(result["discardSecond"][second],result["second"][second],places=5)
+            self.assertAlmostEqual(result["turnEndDiscard"][first],result["second"][first],places=5)
+            self.assertAlmostEqual(result["turnEndDiscard"][second],result["second"][second],places=5)
+            self.assertAlmostEqual(result["discardDone"][first],result["discardDone"][second],places=5)
+            self.assertAlmostEqual(result["soloDiscard"][first],result["soloDiscard"][second],places=5)
         self.assertIsNone(result["doneOwner"])
+        self.assertIsNone(result["discardDoneOwner"])
+        self.assertIsNone(result["soloDiscardOwner"])
         self.assertEqual(self.errors, [])
 
     def test_two_player_temporary_focus(self):
