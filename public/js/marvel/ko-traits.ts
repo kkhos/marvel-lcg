@@ -35,7 +35,9 @@ export const verifiedKoTraits: Readonly<Record<string,string>> = Object.freeze({
     "WEB-WARRIOR": "WEB-WARRIOR",
     // Madame Hydra and Legions of Hydra physical cards: HYDRA is localized.
     "ELITE": "간부",
-    "HYDRA": "하이드라"
+    "HYDRA": "하이드라",
+    // Korean Rules Reference p.47 Ultron drone card, p.49 FAQ.
+    "DRONE": "드론"
 });
 
 // Rule-based candidates, NOT verified official wording or effect validation.
@@ -98,7 +100,6 @@ export const ruleKoTraits: Readonly<Record<string,string>> = Object.freeze({
     "DISASTER": "재난",
     "DORA MILAJE": "DORA MILAJE",
     "DRAGON": "용",
-    "DRONE": "드론",
     "ELDER": "원로",
     "ENCHANTMENT": "마법 부여",
     "ENHANCED": "강화됨",

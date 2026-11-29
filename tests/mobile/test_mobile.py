@@ -529,6 +529,15 @@ class MobileRegression(unittest.TestCase):
         self.assertTrue(result["unknown"])
         self.assertTrue(result["customAsk"])
 
+    def test_ko_core_choice_audit(self):
+        self.goto("/main")
+        cases = [["Exhaust Carol Danvers → remove Family Emergency from the game","Carol Danvers 소진 → 이 의무 카드를 게임에서 제거"],["You are stunned. This card gains surge. Discard this obligation","기절합니다. 이 카드는 쇄도를 얻습니다. 이 의무 카드를 버립니다."],["Exhaust Jennifer Walters → remove Legal Work from the game","Jennifer Walters 소진 → 이 의무 카드를 게임에서 제거"],["Give the main scheme 1 acceleration token. Discard this obligation","주요 음모에 가속 토큰 1개를 놓습니다. 이 의무 카드를 버립니다."],["Exhaust Tony Stark → remove Business Problems from the game","Tony Stark 소진 → 이 의무 카드를 게임에서 제거"],["Exhaust each upgrade you control. Discard this obligation","당신이 조종하는 각 업그레이드를 소진합니다. 이 의무 카드를 버립니다."],["Exhaust T'Challa → remove Affairs of State from the game","T'Challa 소진 → 이 의무 카드를 게임에서 제거"],["Choose and discard a BLACK PANTHER upgrade you control. Discard this obligation","당신이 조종하는 BLACK PANTHER 업그레이드 1장을 선택해 버립니다. 이 의무 카드를 버립니다."],["Place 2 threat here","이 음모에 위협 2 놓기"],["Put the top card of your deck into play facedown, engaged with you as a Drone minion","당신의 덱 맨 위 카드 1장을 뒷면 상태인 드론 하수인으로 당신과 교전 중이도록 플레이 영역에 내려놓기"],["Put the top card of their deck into play facedown, engaged with them as a DRONE minion","해당 플레이어의 덱 맨 위 카드 1장을 뒷면 상태인 드론 하수인으로 그 플레이어와 교전 중이도록 플레이 영역에 내려놓기"],["Put the top card of the deck into play facedown, engaged with you as a DRONE minion","덱 맨 위 카드 1장을 뒷면 상태인 드론 하수인으로 당신과 교전 중이도록 플레이 영역에 내려놓기"],["Select 2 cards to swap","서로 교체할 카드 2장 선택"],["Assign 3 damage","피해 3점 배분"],["Discard 2 cards at random from your hand","손에서 무작위 카드 2장 버리기"],["Ultron advanced","Ultron 다음 단계로 진행함"],["Rhino placed 1 'Acceleration' token","Rhino 'Acceleration' 토큰 1개 놓음"]]
+        result = self.page.evaluate("""async cases => {
+            const {koHtml}=await import('/public/js/marvel/ko-game.js');
+            return cases.map(c=>koHtml(c[0]));
+        }""", cases)
+        self.assertEqual(result, [c[1] for c in cases])
+
     def test_ko_dynamic_choices(self):
         self.goto("/main")
         result = self.page.evaluate("""async () => {
@@ -938,7 +947,7 @@ class MobileRegression(unittest.TestCase):
                 verified:['t_aerial','t_tech','t_skill','t_avenger','t_defender','t_s.h.i.e.l.d','S.H.I.E.L.D.','t_hero_for_hire','t_genius','t_mystic','t_spell','t_thwart','t_artifact','t_champion','t_inhuman','t_defense','t_masters_of_evil','t_web-warrior','t_elite','t_hydra'].map(koTraitLabel),
                 pending:['t_x-men','t_guardian','t_mutant','t_future_trait','constructor'].map(koTraitLabel)};
         }""")
-        self.assertEqual(result["count"], 30)
+        self.assertEqual(result["count"], 31)
         self.assertEqual(result["verified"], ["공중","과학","기술","AVENGER","DEFENDER","S.H.I.E.L.D.","S.H.I.E.L.D.","용병 히어로","천재","신비술사","주문","저지","유물","CHAMPION","INHUMAN","방어","MASTERS OF EVIL","WEB-WARRIOR","간부","하이드라"])
         self.assertEqual(result["pending"], ["X-MEN","GUARDIAN","MUTANT","FUTURE TRAIT","CONSTRUCTOR"])
 
@@ -965,7 +974,7 @@ class MobileRegression(unittest.TestCase):
                 labels:['t_x-men','t_mutant','t_black_order','t_guardian','t_outlaw','t_weapon','t_hydra','t_invocation','t_chase','t_trap','t_psionic','constructor','future_trait'].map(koTraitLabel),
                 sources:['t_x-men','t_mutant','t_hydra','t_psionic','constructor','future_trait'].map(koTraitSource)};
         }""", actual)
-        self.assertEqual(result["counts"], [30,55,129,23])
+        self.assertEqual(result["counts"], [31,55,128,23])
         for key in ["missing","stale","wrongVerified","wrongRule","wrongPending"]:
             self.assertEqual(result[key], [], key)
         self.assertEqual(result["overlap"],0)

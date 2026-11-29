@@ -41,6 +41,19 @@ const labels: Record<string, string> = {
   "Main scheme phase end": "주요 음모 단계 종료",
   "Exhaust Peter Parker → remove Eviction Notice from the game": "Peter Parker 소진 → 퇴거 통지를 게임에서 제거",
   "Discard 1 card at random from your hand. This card gains surge. Discard this obligation": "손에서 무작위 카드 1장을 버립니다. 이 카드는 쇄도를 얻습니다. 이 의무 카드를 버립니다",
+  "Exhaust Carol Danvers → remove Family Emergency from the game": "Carol Danvers 소진 → 이 의무 카드를 게임에서 제거",
+  "You are stunned. This card gains surge. Discard this obligation": "기절합니다. 이 카드는 쇄도를 얻습니다. 이 의무 카드를 버립니다.",
+  "Exhaust Jennifer Walters → remove Legal Work from the game": "Jennifer Walters 소진 → 이 의무 카드를 게임에서 제거",
+  "Give the main scheme 1 acceleration token. Discard this obligation": "주요 음모에 가속 토큰 1개를 놓습니다. 이 의무 카드를 버립니다.",
+  "Exhaust Tony Stark → remove Business Problems from the game": "Tony Stark 소진 → 이 의무 카드를 게임에서 제거",
+  "Exhaust each upgrade you control. Discard this obligation": "당신이 조종하는 각 업그레이드를 소진합니다. 이 의무 카드를 버립니다.",
+  "Exhaust T'Challa → remove Affairs of State from the game": "T'Challa 소진 → 이 의무 카드를 게임에서 제거",
+  "Choose and discard a BLACK PANTHER upgrade you control. Discard this obligation": "당신이 조종하는 BLACK PANTHER 업그레이드 1장을 선택해 버립니다. 이 의무 카드를 버립니다.",
+  "Place 2 threat here": "이 음모에 위협 2 놓기",
+  "Put the top card of your deck into play facedown, engaged with you as a Drone minion": "당신의 덱 맨 위 카드 1장을 뒷면 상태인 드론 하수인으로 당신과 교전 중이도록 플레이 영역에 내려놓기",
+  "Put the top card of their deck into play facedown, engaged with them as a DRONE minion": "해당 플레이어의 덱 맨 위 카드 1장을 뒷면 상태인 드론 하수인으로 그 플레이어와 교전 중이도록 플레이 영역에 내려놓기",
+  "Put the top card of the deck into play facedown, engaged with you as a DRONE minion": "덱 맨 위 카드 1장을 뒷면 상태인 드론 하수인으로 당신과 교전 중이도록 플레이 영역에 내려놓기",
+  "Select 2 cards to swap": "서로 교체할 카드 2장 선택",
   "Initialize": "초기화",
   "Scenario Setup": "시나리오 준비",
   "Resolve Mulligans": "멀리건 처리",
@@ -334,6 +347,21 @@ export function koText(value: string): string {
             .replace(/\bRemove (\d+) threat from (?:a|the) scheme\b/gi, '음모에서 위협 $1 제거하기')
             .replace(/\bDeal (\d+) damage to an enemy\b/gi, '적에게 피해 $1점 입히기')
             .replace(/\bDraw (\d+) cards?\b/gi, '카드 $1장 뽑기')
+            .replace(/\bAssign (\d+) damage\b/g, '피해 $1점 배분')
+            .replace(/\bPlace (\d+) threat here\b/g, '이 음모에 위협 $1 놓기')
+            .replace(/\bDiscard (\d+) cards? at random from your hand\b/gi, '손에서 무작위 카드 $1장 버리기')
+            .replace(/\bwould place (\d+) '([^']+)' (?:token|counter)s?\b/g, "'$2' 토큰 $1개 놓을 예정")
+            .replace(/\bplaced (\d+) '([^']+)' (?:token|counter)s?\b/g, "'$2' 토큰 $1개 놓음")
+            .replace(/\bremoved (\d+) '([^']+)' (?:token|counter)s?\b/g, "'$2' 토큰 $1개 제거")
+            .replace(/\bgains (.+?) as boost card\b/g, '강화 카드 획득: $1')
+            .replace(/\bThis thwart gains (\d+) additional value from\b/g, '이 저지의 수치 +$1 · 원인:')
+            .replace(/\bThis damage from (.+?)'s attack is prevented\b/g, '$1의 공격 피해가 방지됨')
+            .replace(/\bprevents (.+?) from moving\b/g, '$1의 이동을 방지함')
+            .replace(/\bis instead by\b/g, '대신 해결 · 원인:')
+            .replace(/\badvanced\b/g, '다음 단계로 진행함')
+            .replace(/\bunapply\b/g, '효과 적용 해제:')
+            .replace(/\bapply\b/g, '효과 적용:')
+            .replace(/\bignores\b/g, '무시:')
             .replace(/\bDiscard (\d+) cards?\b/gi, '카드 $1장 버리기')
             .replace(/\bDiscard (\d+) cards? at random from your hand\b/g, "손에서 무작위 카드 $1장 버리기")
             .replace(/\bThis card gains surge\b/g, "이 카드는 쇄도를 얻습니다")
