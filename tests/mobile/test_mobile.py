@@ -286,6 +286,53 @@ class MobileRegression(unittest.TestCase):
         self.assertEqual(result["original"], result["after"])
         self.assertEqual(self.errors, [])
 
+    def test_two_player_turn_focus_ratio(self):
+        self.start_game()
+        result = self.page.evaluate("""async () => {
+            const {MobileCardFocus}=await import('/public/js/marvel/mobile-card-focus.js');
+            const nodes=[];
+            const add=(parent,owner,hero)=>{
+                const el=document.createElement('div');
+                el.className='card'+(hero?' has-mobile-hud':'');
+                el.style.cssText='transition:none!important;--x:500;--y:646';
+                el.innerHTML='<div class="face control_player_'+owner+'"></div>';
+                parent.append(el);nodes.push(el);return el;
+            };
+            const board=document.getElementById('player-all-area-hero');
+            const hand=document.getElementById('player-all-hand-cards');
+            const h0=add(board,0,true),h1=add(board,1,true);
+            const c0=add(hand,0,false),c1=add(hand,1,false);
+            const size=el=>{
+                const m=new DOMMatrixReadOnly(getComputedStyle(el).transform);
+                return Math.hypot(m.a,m.b);
+            };
+            const read=()=>[h0,h1,c0,c1].map(size);
+            try {
+                MobileCardFocus.setPhase('Player 1 Turn',1);
+                const solo=read();
+                MobileCardFocus.setPhase('Player 1 Turn',2);
+                const first=read();
+                MobileCardFocus.setPhase('Player 2 Turn',2);
+                const second=read();
+                MobileCardFocus.setPhase('Player 1 Turn',3);
+                const three=read();
+                MobileCardFocus.setPhase('Enemy Activation',2);
+                const villain=read();
+                return {solo,first,second,three,villain};
+            } finally {
+                nodes.forEach(n=>n.remove());
+                MobileCardFocus.setPhase('Resolve Mulligans',1);
+            }
+        }""")
+        for first, second in [(0,1),(2,3)]:
+            self.assertAlmostEqual(result["first"][first],result["solo"][first],places=5)
+            self.assertAlmostEqual(result["first"][second],result["solo"][second]*.75,places=5)
+            self.assertAlmostEqual(result["second"][first],result["solo"][first]*.75,places=5)
+            self.assertAlmostEqual(result["second"][second],result["solo"][second],places=5)
+            self.assertAlmostEqual(result["three"][first],result["three"][second],places=5)
+            self.assertAlmostEqual(result["villain"][first],result["villain"][second],places=5)
+        self.assertEqual(self.errors, [])
+
     def test_mobile_long_ability_choices(self):
         self.start_game()
         self.page.evaluate("""async () => {

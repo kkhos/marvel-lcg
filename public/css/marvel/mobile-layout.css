@@ -708,12 +708,12 @@ body.mobile-layout[data-card-focus="player"]:has(#player-all-allies > .card:not(
 body.mobile-layout #player-all-hand-cards .card,
 body.mobile-layout #player-all-hand-cards:hover .card {
     transform: translate3d(calc(var(--left) + var(--focus-hand-offset,0px) * var(--focus-hand-spread,0)),var(--top),var(--t-z))
-        rotate(calc(var(--hand-angle,0deg) * (1 - var(--focus-hand-spread,0) * .6))) scale(var(--focus-hand-scale,1.22));
+        rotate(calc(var(--hand-angle,0deg) * (1 - var(--focus-hand-spread,0) * .6))) scale(calc(var(--focus-hand-scale,1.22) * var(--focus-owner-scale,1)));
     transform-origin: center bottom;
 }
 body.mobile-layout #player-all-hand-cards .card.selected {
     transform: translate3d(calc(var(--left) + var(--focus-hand-offset,0px) * var(--focus-hand-spread,0)),calc(var(--top) - 20px),var(--t-z))
-        rotate(0) scale(var(--focus-hand-scale,1.22));
+        rotate(0) scale(calc(var(--focus-hand-scale,1.22) * var(--focus-owner-scale,1)));
 }
 body.mobile-layout[data-card-focus="player"] #scene :is(#player-all-area-hero,#player-all-allies,#player-all-supports) > .card:not(.hide):not(.moving) {
     --focus-board-scale: 1.23; --focus-board-rise: -50px;
@@ -738,7 +738,7 @@ body.mobile-layout[data-card-focus="villain"] #scene :is(#area-schemes-main,#are
 }
 body.mobile-layout #scene :is(#player-all-area-hero,#player-all-allies,#player-all-supports,#area-villain,#player-all-engaged-minions,#area-schemes-main,#area-schemes-side)
     > .card:not(.moving) {
-    transform: translate3d(var(--left),calc(var(--top) + var(--focus-board-rise,0px)),var(--t-z)) scale(var(--focus-board-scale,1));
+    transform: translate3d(var(--left),calc(var(--top) + var(--focus-board-rise,0px)),var(--t-z)) scale(calc(var(--focus-board-scale,1) * var(--focus-owner-scale,1)));
     transform-origin: center center;
 }
 body.mobile-layout #scene #area-villain > .card {transform-origin: center top}
@@ -823,4 +823,14 @@ body.mobile-layout #scene .area .card.type-status-card:not(.moving) .face .image
     width: 100%; height: 100%;
     background-size: contain, 100% 100%;
     background-position: center;
+}
+
+/* Two-player turn emphasis. 100% means the existing enlarged player-phase
+   scale, not the unscaled desktop card. Keep board/hand coordinates, card
+   IDs, highlights and selection behavior intact; only the other owner shrinks. */
+body.mobile-layout[data-card-focus="player"][data-focus-player="0"] #scene
+    :is(#player-all-area-hero > .card.has-mobile-hud,#player-all-hand-cards > .card):has(> .face.control_player_1),
+body.mobile-layout[data-card-focus="player"][data-focus-player="1"] #scene
+    :is(#player-all-area-hero > .card.has-mobile-hud,#player-all-hand-cards > .card):has(> .face.control_player_0) {
+    --focus-owner-scale: .75;
 }

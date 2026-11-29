@@ -544,7 +544,8 @@ export class UI {
             phase_text = Game.world_descriptor.phase
         }
 
-        MobileCardFocus.setPhase(phase_text)
+        MobileCardFocus.setPhase(phase_text, Game.world_descriptor.players.length === 2 &&
+            Game.world_descriptor.players.every(player => !player.is_eliminated) ? 2 : 0)
         let waiting = false
 
         if( !UI.please_wait && UI.last_phase_text == phase_text) {
