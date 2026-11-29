@@ -3,6 +3,11 @@ plugins {
     id 'com.chaquo.python'
 }
 
+// Different CI artifacts must refresh installed web files even if the
+// developer forgot to bump the human-facing Android version.
+def bundleRevision = [System.getenv('GITHUB_SHA'), System.getenv('GITHUB_RUN_ID'),
+                      System.getenv('GITHUB_RUN_ATTEMPT')].findAll { it }.join('-') ?: 'local'
+
 android {
     namespace 'io.github.kkhos.marvellcg'
     compileSdk 35
@@ -28,8 +33,9 @@ android {
         applicationId 'io.github.kkhos.marvellcg'
         minSdk 24
         targetSdk 35
-        versionCode 95
-        versionName '0.5.86-ko-rule-traits'
+        versionCode 96
+        versionName '0.5.87-two-player-focus'
+        buildConfigField 'String', 'BUNDLE_REVISION', '"' + bundleRevision + '"'
         ndk { abiFilters 'arm64-v8a', 'x86_64' }
     }
     sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/gameAssets'))

@@ -60,7 +60,8 @@ public class MainActivity extends Activity {
     private boolean closing;
     private String shownDiagnostic = "";
     // Every APK version updates the bundled UI, including existing installations.
-    private static final String UI_REVISION = "apk-" + BuildConfig.VERSION_CODE;
+    private static final String UI_REVISION = "apk-" + BuildConfig.VERSION_CODE
+            + "-" + BuildConfig.BUNDLE_REVISION;
     private String loadedUrl = "";
 
     @Override public void onCreate(Bundle saved) {
@@ -356,7 +357,8 @@ public class MainActivity extends Activity {
         }
     };
 
-    // Update bundled web files only; do not replace user data, engine config or artwork.
+    // Refresh bundled UI and explicitly reviewed presentation/server modules.
+    // Preserve saves, decks, user artwork, engine data and settings.
     // Full engine/data upgrades need a separate migration design.
     private File unpack() throws IOException {
         File root = new File(getFilesDir(), "game");
@@ -375,7 +377,15 @@ public class MainActivity extends Activity {
                         && !entry.getName().equals("engine/device/web/server/server_get.py")
                         && !entry.getName().equals("engine/device/web/server/server_files.py")
                         && !entry.getName().equals("engine/network/net_lib.py")
-                        && !entry.getName().equals("engine/network/web_server.py")) {
+                        && !entry.getName().equals("engine/network/web_server.py")
+                        && !entry.getName().startsWith("assets/sounds/")
+                        && !entry.getName().equals("game/message/message.py")
+                        && !entry.getName().equals("game/message/sender/sender_card.py")
+                        && !entry.getName().equals("game/message/sender/sender_damage.py")
+                        && !entry.getName().equals("game/message/sender/sender_enemy.py")
+                        && !entry.getName().equals("game/message/sender/sender_round.py")
+                        && !entry.getName().equals("game/message/sender/sender_scheme.py")
+                        && !entry.getName().equals("game/message/sender/sender_unit.py")) {
                     zip.closeEntry();
                     continue;
                 }
@@ -395,6 +405,16 @@ public class MainActivity extends Activity {
             }
         }
         if (!marker.isFile() && !marker.createNewFile()) throw new IOException("Cannot mark installed bundle");
+        // Keep only the currently installed revision marker. If the user
+        // installs an older artifact later, that bundle must unpack again.
+        File[] oldUiMarkers = root.listFiles((dir, name) -> name.startsWith(".ui-apk-"));
+        if (oldUiMarkers != null) {
+            for (File oldMarker : oldUiMarkers) {
+                if (!oldMarker.equals(uiMarker) && !oldMarker.delete()) {
+                    throw new IOException("Cannot remove obsolete UI revision marker");
+                }
+            }
+        }
         if (!uiMarker.isFile() && !uiMarker.createNewFile()) throw new IOException("Cannot mark UI revision");
         runOnUiThread(() -> { if (!isDestroyed()) web.clearCache(true); });
         return root;
