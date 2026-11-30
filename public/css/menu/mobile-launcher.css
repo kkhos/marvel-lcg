@@ -60,3 +60,32 @@ body.ml-mobile{width:100%;height:100dvh;overflow:hidden}
 .ml-versus-team{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,82px),1fr));gap:5px;align-items:start}
 .ml-versus-team .ml-tile img{width:auto;max-width:100%;height:clamp(85px,34dvh,175px);aspect-ratio:5/7}
 .ml-vs{font:900 italic clamp(20px,5vw,34px) system-ui;color:#f4d477;text-shadow:2px 2px #0b1612;justify-self:center}
+
+/* Scenario / encounter cards must keep their printed orientation.
+   The legacy CSS fixes all images at portrait width and height. */
+.ml-shell .ml-art-frame {
+    display:block; position:relative; flex:none; width:var(--card--width);
+    aspect-ratio:127 / 176; max-width:100%;
+}
+.ml-shell #set-content .ml-art-frame,
+.ml-shell #split-scenarios .ml-art-frame {width:min(110px,100%);}
+.ml-shell .ml-art-frame.ml-landscape-frame {
+    width:var(--card--height); aspect-ratio:176 / 127;
+}
+.ml-shell #set-content .ml-art-frame.ml-landscape-frame,
+.ml-shell #split-scenarios .ml-art-frame.ml-landscape-frame {width:min(140px,100%);}
+.ml-shell :is(#set-content,#split-scenarios,#modular-sets,#encounter-sets) .ml-art-frame img {
+    display:block; position:absolute; left:50%; top:50%; width:100%; height:100%;
+    max-width:none; aspect-ratio:auto; object-fit:contain; transform:translate(-50%,-50%);
+}
+.ml-shell :is(#set-content,#split-scenarios,#modular-sets,#encounter-sets) .ml-art-frame img.ml-legacy-sideways {
+    width:calc(100% * 127 / 176);height:calc(100% * 176 / 127);
+    transform:translate(-50%,-50%) rotate(90deg);
+}
+.ml-card-preview img.ml-legacy-sideways {
+    width:auto; height:min(calc(100vw - 160px),calc((100dvh - 18px) * 176 / 127));
+    max-width:none; transform:rotate(90deg);
+}
+.ml-shell .ml-big.ml-legacy-sideways {
+    transform:rotate(90deg); height:clamp(90px,27dvh,150px);
+}

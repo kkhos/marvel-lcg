@@ -1496,6 +1496,28 @@ class MobileRegression(unittest.TestCase):
         import sys
         subprocess.run([sys.executable, "-c", "import socket\nimport unittest\n\nfrom engine.network.net_lib import NetLib\n\n\nclass PortLifecycleTests(unittest.TestCase):\n    def test_active_listener_and_recently_closed_listener(self):\n        host = \"127.0.0.1\"\n        with socket.socket() as listener:\n            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\n            listener.bind((host, 0))\n            port = listener.getsockname()[1]\n            listener.listen(1)\n            self.assertFalse(NetLib.IsPortAvailable(host, port))\n            with socket.create_connection((host, port), timeout=2) as peer:\n                conn, _ = listener.accept()\n                with conn:\n                    conn.shutdown(socket.SHUT_WR)\n                    self.assertEqual(peer.recv(1), b\"\")\n                    peer.shutdown(socket.SHUT_WR)\n                    self.assertEqual(conn.recv(1), b\"\")\n        self.assertTrue(NetLib.IsPortAvailable(host, port))\n\nunittest.main()\n"], cwd=Path(__file__).resolve().parents[2], check=True)
 
+    def test_setup_encounter_art_orientation(self):
+        self.goto("/scene")
+        self.page.wait_for_selector(".ml-shell")
+        self.page.wait_for_selector("#modular-sets button img",state="attached",timeout=60000)
+        # Exercise actual launcher mutation/annotation pipeline with native landscape art.
+        self.page.evaluate("""() => {
+            const b=document.createElement('button');
+            b.id='test-landscape-encounter';
+            const img=document.createElement('img'),c=document.createElement('canvas');
+            c.width=176;c.height=127;const ctx=c.getContext('2d');ctx.fillStyle='#7b8551';ctx.fillRect(0,0,176,127);
+            img.src=c.toDataURL('image/png');b.append(img);
+            document.getElementById('modular-sets').append(b);
+        }""")
+        frame=self.page.locator("#test-landscape-encounter .ml-art-frame")
+        expect(frame).to_have_class(re.compile("ml-landscape-frame"))
+        result=frame.evaluate("""el=>{
+            const img=el.querySelector('img'),s=getComputedStyle(el);
+            return {ratio:s.aspectRatio,landscape:img.classList.contains('ml-landscape-art'),
+                sideways:img.classList.contains('ml-legacy-sideways')};
+        }""")
+        self.assertEqual(result,{"ratio":"176 / 127","landscape":True,"sideways":False})
+
     def test_mobile_live_statistics_card_orientation(self):
         self.start_game()
         self.page.evaluate("""async () => {

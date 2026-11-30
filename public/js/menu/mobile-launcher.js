@@ -26,9 +26,43 @@
   preview.append(previewTitle,previewImg,previewClose);
   document.body.append(preview);
   preview.addEventListener('click',e=>{if(e.target===preview)preview.close();});
+  // Catalog type tells us whether a portrait bitmap is a rotated scheme.
+  // Natural image dimensions tell us whether an imported pack already rotated it.
+  const landscapeIds=new Set();
+  const schemeTypes=new Set(['MainScheme','EncounterSideScheme','PlayerSideScheme','Insert']);
+  const cardKey=img=>{try{return decodeURIComponent(new URL(img.getAttribute('src'),location.href).pathname.split('/').pop()).replace(/\.(png|jpg|jpeg|webp)$/i,'');}catch{return '';}};
+  function orientArt(img){
+    if(!img.naturalWidth||!img.naturalHeight)return;
+    const native=img.naturalWidth>img.naturalHeight, landscape=native||landscapeIds.has(cardKey(img));
+    img.classList.toggle('ml-landscape-art',landscape);
+    img.classList.toggle('ml-legacy-sideways',landscape&&!native);
+    const holder=img.parentElement;
+    if(holder?.classList.contains('ml-art-frame'))holder.classList.toggle('ml-landscape-frame',landscape);
+  }
+  function watchArt(img){
+    if(!img)return;
+    if(!img.dataset.mlArtWatched){img.dataset.mlArtWatched='1';img.addEventListener('load',()=>orientArt(img));}
+    if(img.complete)orientArt(img);
+  }
+  function frameButtonArt(b){
+    const img=b.querySelector('img');if(!img)return;
+    if(!img.parentElement.classList.contains('ml-art-frame')){
+      const frame=el('span','ml-art-frame');img.before(frame);frame.append(img);
+    }
+    watchArt(img);
+  }
+  fetchFresh('get_cards_json?').then(r=>r.ok?r.json():{}).then(groups=>{
+    for(const group of Object.values(groups))if(Array.isArray(group))for(const c of group)
+      if(schemeTypes.has(c.type))landscapeIds.add(c.card_id);
+    // Follow reprints referring to the printed type of an earlier card.
+    for(const group of Object.values(groups))if(Array.isArray(group))for(const c of group)
+      if(landscapeIds.has(c.full_link))landscapeIds.add(c.card_id);
+    document.querySelectorAll('img[data-ml-art-watched]').forEach(orientArt);
+  }).catch(()=>{});
+  watchArt(previewImg);watchArt(scenarioImage);
   function openPreview(img,label){
     if(!img?.getAttribute('src'))return;
-    previewImg.src=img.currentSrc||img.src;previewTitle.textContent=label||'카드 미리보기';
+    previewImg.classList.remove('ml-landscape-art','ml-legacy-sideways');previewImg.src=img.currentSrc||img.src;orientArt(previewImg);previewTitle.textContent=label||'카드 미리보기';
     if(!preview.open)preview.showModal();
   }
   scenarioImage.onclick=()=>openPreview(scenarioImage,scenarioName.textContent);
@@ -37,6 +71,7 @@
   function addPreviewIcons(){
     document.querySelectorAll(previewSelector).forEach(b=>{
       b.classList.remove('right-clicked');
+      frameButtonArt(b);
       if(b.querySelector('.ml-preview-icon'))return;
       const icon=el('span','ml-preview-icon','⌕');icon.setAttribute('aria-label','카드 확대');icon.title='카드 확대';
       b.append(icon);
@@ -64,7 +99,7 @@
     else if(suppressButton===b&&performance.now()<suppressUntil){e.preventDefault();e.stopImmediatePropagation();suppressButton=null;}
   },true);
 
-  function image(img,id){if(id){img.hidden=false;const name=get_name(id);if(img.getAttribute('src')!==name)img.src=name;}else{img.hidden=true;img.removeAttribute('src');}}
+  function image(img,id){if(id){img.hidden=false;const name=get_name(id);if(img.getAttribute('src')!==name){img.classList.remove('ml-landscape-art','ml-legacy-sideways');img.src=name;}watchArt(img);}else{img.hidden=true;img.removeAttribute('src');}}
   function filter(){const term=search.value.trim().toLowerCase();document.querySelectorAll('#set-images>.set').forEach(p=>{p.classList.toggle('ml-filter',!!term&&!((p.dataset.package||'').toLowerCase().includes(term)||[...p.querySelectorAll('button[data-scenario]')].some(b=>(b.title+' '+b.value).toLowerCase().includes(term))));});document.querySelectorAll('#set-content button[data-scenario]').forEach(b=>{b.classList.toggle('ml-filter',!!term&&!(q('#set-images>.set.click')?.dataset.package||'').toLowerCase().includes(term)&&!(b.title+' '+b.value).toLowerCase().includes(term));});}
   function annotate(){document.querySelectorAll('#set-content button[data-scenario],#split-scenarios button[data-scenario]').forEach(b=>{try{const d=JSON.parse(b.dataset.scenario);b.dataset.caption=d.name||b.value;b.dataset.mode=d.expert?'전문가':'일반';b.setAttribute('aria-label',b.dataset.caption+' '+b.dataset.mode);}catch{}});addPreviewIcons();filter();}
   search.oninput=filter;
