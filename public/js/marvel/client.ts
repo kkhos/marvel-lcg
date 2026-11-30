@@ -648,6 +648,7 @@ export class Client {
                 {
                     // The option owner disambiguates simultaneous response windows.
                     MobileCardFocus.setPromptPlayer(Effect.response_json_ask.options[0].bind_player_id);
+                    MobileCardFocus.setTimingPrompt(Effect.response_json_ask.ability_type);
                     if( Setting.is_hot_seat ) {
                         // The returned option is authoritative when multiple
                         // hotseat players are waiting for input. The asking-player

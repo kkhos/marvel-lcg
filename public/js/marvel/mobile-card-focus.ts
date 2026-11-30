@@ -9,6 +9,7 @@ export class MobileCardFocus {
     private static manualPlayer = -1;
     private static askingPlayers: number[] = [];
     private static phaseKey = '';
+    private static timingPrompt = false;
 
     static init() {
         try { this.enabled = localStorage.getItem(this.key) !== 'off'; } catch {}
@@ -34,6 +35,7 @@ export class MobileCardFocus {
         const changed = newGame || players.join(',') !== this.askingPlayers.join(',');
         this.askingPlayers = [...players];
         if (changed) {
+            this.timingPrompt = false;
             this.manualPlayer = -1;
             this.promptPlayer = players.length === 1 ? players[0] : -1;
         }
@@ -44,6 +46,12 @@ export class MobileCardFocus {
     static setPromptPlayer(player: number | undefined) {
         this.promptPlayer = player !== undefined && this.askingPlayers.includes(player) ? player : -1;
         this.manualPlayer = -1;
+        this.apply();
+    }
+
+    // A timing window can occur during any phase, even a solo villain turn.
+    static setTimingPrompt(abilityType = '') {
+        this.timingPrompt = ['Interrupt','ForcedInterrupt','Response','ForcedResponse'].includes(abilityType);
         this.apply();
     }
 
@@ -58,10 +66,12 @@ export class MobileCardFocus {
     private static apply() {
         if (document.body.classList.contains('mobile-layout')) {
             document.body.dataset.cardFocus = this.enabled ? this.phase : 'off';
+            const timing = this.enabled && this.timingPrompt;
+            document.body.toggleAttribute('data-timing-focus', timing);
             const player = this.manualPlayer >= 0 ? this.manualPlayer :
                 this.promptPlayer >= 0 ? this.promptPlayer : this.turnPlayer;
             if (this.enabled && this.playerCount === 2 &&
-                ['player','villain','mulligan','discard'].includes(this.phase) && (player === 0 || player === 1)) {
+                (['player','villain','mulligan','discard'].includes(this.phase) || timing) && (player === 0 || player === 1)) {
                 document.body.dataset.focusPlayer = String(player);
             } else {
                 delete document.body.dataset.focusPlayer;

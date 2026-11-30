@@ -15,6 +15,7 @@ import { HoverCard } from './hover.js'
 import { AutoActivate } from './auto_activate.js'
 import { Command } from './command.js'
 import { MobileAbilityChoices } from './mobile-ability-choices.js'
+import { MobileCardFocus } from './mobile-card-focus.js'
 
 ////////////////////////////////////////////////////////////////////////////////
 //
@@ -61,6 +62,7 @@ export class Effect {
 
     static reset() {
         MobileAbilityChoices.reset()
+        MobileCardFocus.setTimingPrompt()
         document.dispatchEvent(new Event('mobile-prompt-reset'))
         Effect.options_button_div.replaceChildren()
 

@@ -269,6 +269,13 @@ class MobileRegression(unittest.TestCase):
             const player=scale(), phase=document.body.dataset.cardFocus;
             MobileCardFocus.setPhase('Enemy Activation');
             const villain=scale();
+            const timing=[];
+            for(const kind of ['Interrupt','ForcedInterrupt','Response','ForcedResponse']){
+                MobileCardFocus.setTimingPrompt(kind);
+                timing.push(scale());
+            }
+            MobileCardFocus.setTimingPrompt();
+            const afterTiming=scale();
             SelectStep.restoreStep('cost');
             const cost=scale();
             button.click();
@@ -276,11 +283,13 @@ class MobileRegression(unittest.TestCase):
             button.click();
             MobileCardFocus.setPhase('Resolve Mulligans');
             SelectStep.restoreStep(step);
-            return {player,phase,villain,cost,off,offPhase,original,after:card.dataset.id,count};
+            return {player,phase,villain,timing,afterTiming,cost,off,offPhase,original,after:card.dataset.id,count};
         }""")
         self.assertEqual(result["phase"], "player")
         self.assertGreater(result["player"], result["villain"])
         self.assertGreater(result["cost"], result["villain"])
+        self.assertTrue(all(x > result["villain"] for x in result["timing"]))
+        self.assertEqual(result["afterTiming"], result["villain"])
         self.assertEqual(result["offPhase"], "off")
         self.assertEqual(result["off"], 1.22)
         self.assertEqual(result["original"], result["after"])
@@ -1869,10 +1878,21 @@ class MobileRegression(unittest.TestCase):
                 throw new Error('Overlapping mobile pile rows');
             }
         }""")
+        expect(self.page.locator("#mobile-pile-bar")).to_be_visible()
+        self.assertTrue(self.page.locator("#nemesis-pool").evaluate("el=>getComputedStyle(el).visibility==='hidden'"))
+        self.page.evaluate("""() => {
+            const c=document.querySelector('#nemesis-pool .card:not(.hide)');
+            c.classList.add('highlight-targets');
+        }""")
+        expect(self.page.locator("#mobile-pile-bar")).to_be_hidden()
+        self.assertTrue(self.page.locator("#nemesis-pool").evaluate("el=>getComputedStyle(el).visibility==='visible'"))
+        self.page.evaluate("document.querySelector('#nemesis-pool .card.highlight-targets').classList.remove('highlight-targets')")
+        expect(self.page.locator("#mobile-pile-bar")).to_be_visible()
         self.screenshot("top-piles")
         # Pile dialogs use compact viewport typography rather than scene-scaled headings.
-        for pool, title in [('nemesis-pool','숙적 카드'),('area-advanced','예비 카드')]:
-            self.page.locator('#'+pool).evaluate("(el) => el.click()")
+        for pool, button, title in [('nemesis-pool','nemesis','숙적 카드'),('area-advanced','advanced','다음 빌런·음모 단계')]:
+            expect(self.page.locator('#mobile-pile-'+button)).to_be_visible()
+            self.page.locator('#mobile-pile-'+button).tap()
             pile = self.page.locator('#touch-pile')
             expect(pile).to_be_visible()
             heading = pile.get_by_role('heading', name=title)

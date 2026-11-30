@@ -192,31 +192,87 @@ export class TouchControls {
             pileList.replaceChildren();
         });
         pile.onclick = e => { if (e.target === pile) pile.close(); };
-        document.addEventListener('click', e => {
-            if (!(e.target instanceof Element)) return;
-            const parent = e.target.closest<HTMLElement>('#nemesis-pool,#removed-pool,#area-removed,#area-advanced');
-            if (!parent || dialog.open || settings.open || pile.open || performance.now() < suppressUntil) return;
-            const cards = Array.from(parent.querySelectorAll<HTMLElement>('.card[data-id]'));
-            if (cards.some(card => selectable(card))) return;
-            const visible = cards.filter(card => Cards.getCard(Number(card.dataset.id))?.isVisible());
-            if (!visible.length) return;
-            e.preventDefault(); e.stopImmediatePropagation();
-            parent.classList.remove('clicked');
+        const pileGroups = [
+            {id:'reserve', title:'예비 카드', label:'예비', areas:['area-removed','removed-pool']},
+            {id:'nemesis', title:'숙적 카드', label:'숙적', areas:['nemesis-pool']},
+            {id:'advanced', title:'다음 빌런·음모 단계', label:'다음 단계', areas:['area-advanced']},
+            {id:'victory', title:'승점 카드', label:'승점', areas:['victory-display']},
+        ];
+        const pileParents = pileGroups.flatMap(g=>g.areas.map(id=>document.getElementById(id)!));
+        const activePileCard = '.card:is(.highlight-effect,.forced-action-effect,.highlight-targets,.highlight-pay,.selected,.select-card-pay,.being-searching,.peeking,.activating,.looking-at)';
+        const pileIsActive = () => pileParents.some(parent=>parent.querySelector(activePileCard));
+        function openPile(ids:string[], title:string) {
+            if (dialog.open || settings.open || pile.open || performance.now() < suppressUntil) return;
+            const parents = ids.map(id=>document.getElementById(id)!);
+            if (parents.some(parent=>parent.querySelector(activePileCard))) return;
+            const cards = parents.flatMap(parent=>Array.from(parent.querySelectorAll<HTMLElement>('.card[data-id]')));
+            const visible = cards.filter(card=>Cards.getCard(Number(card.dataset.id))?.isVisible());
+            parents.forEach(parent=>parent.classList.remove('clicked'));
             HoverCard.set(null);
-            pileTitle.textContent = parent.id === 'nemesis-pool' ? '숙적 카드' : '예비 카드';
+            pileTitle.textContent = title;
+            pileList.replaceChildren();
             for (const card of visible) {
                 const data = Cards.getCard(Number(card.dataset.id))!;
                 const button = document.createElement('button');
                 button.type = 'button';
                 const image = document.createElement('img');
                 image.alt = koCard(data.card_id)?.name ?? data.name;
-
                 button.append(image);
                 CardImages.setImage(image, data.pic_id);
                 button.onclick = () => preview(card);
                 pileList.append(button);
             }
+            if (!visible.length) {
+                const empty=document.createElement('p');
+                empty.textContent='현재 확인할 수 있는 카드가 없습니다.';
+                pileList.append(empty);
+            }
             pile.showModal();
+        }
+        if (document.body.classList.contains('mobile-layout')) {
+            const bar=document.createElement('nav');
+            bar.id='mobile-pile-bar';
+            bar.setAttribute('aria-label','별도 보관 카드');
+            const buttons=pileGroups.map(group=>{
+                const button=document.createElement('button');
+                button.type='button'; button.id='mobile-pile-'+group.id;
+                button.hidden=true;
+                button.setAttribute('aria-haspopup','dialog');
+                button.onclick=()=>openPile(group.areas,group.title);
+                bar.append(button);
+                return button;
+            });
+            document.body.append(bar);
+            const refresh=()=>{
+                const active=pileIsActive();
+                document.body.classList.toggle('mobile-piles-collapsed',!active);
+                let any=false;
+                pileGroups.forEach((group,i)=>{
+                    const count=group.areas.reduce((n,id)=>n+(Number(document.getElementById(id)?.dataset.total_cards)||0),0);
+                    const button=buttons[i];
+                    button.hidden=count===0;
+                    const label=group.label+' '+count;
+                    if(button.textContent!==label)button.textContent=label;
+                    any = any || count>0;
+                });
+                bar.hidden=active||!any;
+            };
+            const observer=new MutationObserver(refresh);
+            for(const parent of pileParents) observer.observe(parent,{
+                childList:true,subtree:true,attributes:true,attributeFilter:['class','data-total_cards','data-id']
+            });
+            refresh();
+        }
+        // Retain original pile inspection when the board is temporarily expanded.
+        document.addEventListener('click', e => {
+            if (!(e.target instanceof Element)) return;
+            const parent = e.target.closest<HTMLElement>('#nemesis-pool,#removed-pool,#area-removed,#area-advanced,#victory-display');
+            if (!parent || dialog.open || settings.open || pile.open || performance.now() < suppressUntil) return;
+            if (parent.querySelector(activePileCard)) return;
+            const group=pileGroups.find(g=>g.areas.includes(parent.id));
+            if (!group || !Number(parent.dataset.total_cards)) return;
+            e.preventDefault(); e.stopImmediatePropagation();
+            openPile([parent.id],group.title);
         }, true);
         const ghost = document.createElement('div');
         ghost.id = 'touch-drag-ghost'; ghost.hidden = true;
