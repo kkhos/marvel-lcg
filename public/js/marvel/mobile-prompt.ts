@@ -84,6 +84,7 @@ export function targetSummary(effect:EffectDescriptor):PromptSummary {
 export function paymentSummary(effect:EffectDescriptor,paid:number,costOptions:string[],ok:boolean,overpay:boolean,paidSymbols=''):PromptSummary {
     const generic=costOptions.length===1&&/^\d+$/.test(costOptions[0])&&!effect.isCostRuleSameType()&&!effect.isCostRuleDifferentType()&&!effect.isCostRuleUpTo();
     const rules=[effect.isCostRuleSameType()?'같은 유형':'',effect.isCostRuleDifferentType()?'서로 다른 유형':'',effect.isCostRuleUpTo()?'최대 비용':''].filter(Boolean);
+    if (!ok && !effect.isCostRuleUpTo()) rules.push(generic && paid<Number(costOptions[0])?'선택 자원 '+(Number(costOptions[0])-paid)+'개 부족':'선택 자원 지불 조건 미충족');
     return {action:overpay?'초과 지불 확인':ok?'자원 지불 완료':'자원 지불',count:generic?paid+'/'+Number(costOptions[0]):undefined,context:rules.join(' · ')||undefined,payment:generic?undefined:{paid:paidSymbols,required:costOptions}};
 }
 export class MobilePrompt {

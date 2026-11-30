@@ -7,6 +7,7 @@ import { Cards } from './cards.js';
 import { ClassName } from './class_name.js';
 import { Effect } from './effect.js';
 import { SelectStep } from './select.js';
+import { cardAbilityStatuses, renderAbilityInspector } from './mobile-ability-inspector.js';
 import { CardImages } from '../module/card_images.js';
 import { HoverCard } from './hover.js';
 import { HistoryLog } from './history.js';
@@ -115,12 +116,28 @@ export class TouchControls {
         live.style.cssText='white-space:pre-wrap;color:#b7dfc7;margin:8px 0;font-size:13px';
         const rules=document.createElement('section');rules.className='rule-help';rules.hidden=true;
         const dictionary=createRuleDictionary();
-        description.append(name,live,text,rules,source);
+        const abilityInspector=document.createElement('section');
+        abilityInspector.className='mobile-ability-inspector';abilityInspector.hidden=true;
+        description.append(name,live,abilityInspector,text,rules,source);
         body.append(img,description);
         dialog.append(body, controls);
         document.body.append(dialog);
         let previewFront = '', previewBack = '', showingBack = false;
         let previewId = '', previewName = '', previewType = '';
+        let previewObjectId = -1;
+        function refreshAbilityInspector() {
+            const step=SelectStep.getStep();
+            const current=Cards.getCard(previewObjectId);
+            const options=Effect.response_json_ask?.options;
+            const show=document.body.classList.contains('mobile-layout') && !showingBack &&
+                !!current?.isVisible() && current.card_id===previewId && !previewGenerated &&
+                previewType!=='StatusCard' && !!options?.length && ['card','effect'].includes(step);
+            renderAbilityInspector(abilityInspector,show?cardAbilityStatuses(options,previewObjectId,step):[],show);
+        }
+        document.addEventListener('mobile-prompt-reset',()=>{if(dialog.open)renderAbilityInspector(abilityInspector,[],false);});
+        // Refresh after prompt/step changes without adding a second modal or
+        // changing input handlers. Existing previews are read-only.
+        new MutationObserver(()=>{if(dialog.open)refreshAbilityInspector();}).observe(document.body,{attributes:true,attributeFilter:['data-selection-step']});
         let liveDescription = '';
         let previewInfo:Record<string,number>={};
         let previewGenerated: ReturnType<typeof koGeneratedCard>;
@@ -132,6 +149,7 @@ export class TouchControls {
             const generated = showingBack ? undefined : previewGenerated;
             const translated = status ?? generated ?? koCard(id);
             name.textContent = translated?.name ?? (showingBack ? '뒷면' : previewName);
+            refreshAbilityInspector();
             const raw = translated?.text ?? (showingBack ? '' : Cards.getText(id));
             const plain = raw.replace(/<hr\s*\/?\s*>/gi,'\n────\n').replace(/<br\s*\/?\s*>/gi,'\n').replace(/<[^>]*>/g,'');
             text.textContent = plain || (translated ? '추가 능력 설명 없음' : '표시할 설명 없음');
@@ -154,6 +172,7 @@ export class TouchControls {
             liveDescription=data.is_in_play?Object.entries(data.info).filter(([k,v])=>labels[k]&&Number.isFinite(v)&&(!['stunned','confused','tough','retaliate'].includes(k)||v>0)).map(([k,v])=>labels[k]+' '+v).join(' · '):'';
             if(data.is_in_play){const traits=Object.keys(data.traits).map(koTraitLabel).join(' · ');if(traits)liveDescription+='\n특성: '+traits;}
             previewInfo=data.is_in_play?data.info:{};
+            previewObjectId = Number(card.dataset.id);
             previewId = data.card_id;
             previewName = data.name;
             previewType = data.card_type;

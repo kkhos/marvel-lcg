@@ -939,3 +939,20 @@ body.mobile-layout:not([data-card-focus="off"]) #scene :is(#player-all-area-hero
 body.mobile-layout #player-all-hand-cards:has(> .card:nth-child(7 of .card:not(.hide))) > .card:not(.selected) {
     --mobile-choice-scale:1;
 }
+
+/* Read-only ability inspector and inline disabled choice explanations. */
+body.mobile-layout #touch-preview .mobile-ability-inspector {
+    white-space:normal;margin:8px 0 10px;padding:8px;background:#20382c;
+    border:1px solid #476754;border-radius:7px;font:12px/1.4 system-ui,sans-serif;
+}
+body.mobile-layout #touch-preview .mobile-ability-inspector[hidden] {display:none!important}
+body.mobile-layout #touch-preview .mobile-ability-inspector>strong {display:block;color:#d9eee0;font-size:13px;margin-bottom:4px}
+body.mobile-layout #touch-preview .mai-row {padding:5px 0;border-top:1px solid #385345}
+body.mobile-layout #touch-preview .mai-label {font-weight:750;color:#d9eee0}
+body.mobile-layout #touch-preview .mai-row[data-state="available"] .mai-label {color:#39ff88}
+body.mobile-layout #touch-preview .mai-row[data-state="payment"] .mai-label {color:#f5d681}
+body.mobile-layout #touch-preview .mai-row[data-state="blocked"] .mai-label {color:#ff9aa8}
+body.mobile-layout #touch-preview .mai-detail {color:#c2d4c9;overflow-wrap:anywhere}
+body.mobile-layout #mobile-action-rail #option-buttons > .button.disable:has(.mobile-ability-reason),
+body.mobile-layout #mobile-ability-choice-dialog .mac-option:disabled:has(.mobile-ability-reason) {opacity:1}
+body.mobile-layout .mobile-ability-reason {display:block;font:500 11px/1.35 system-ui,sans-serif;margin-top:4px;color:#f6c3cc;white-space:normal;overflow-wrap:anywhere}

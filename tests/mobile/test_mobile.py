@@ -471,6 +471,44 @@ class MobileRegression(unittest.TestCase):
             "defense":"1","phase":"villain","afterDefense":None,"solo":None})
         self.assertEqual(self.errors, [])
 
+    def test_mobile_ability_inspector(self):
+        self.start_game()
+        result=self.page.evaluate("""async () => {
+            const {EffectDescriptor}=await import('/public/js/marvel/data.js');
+            const {cardAbilityStatuses,renderAbilityInspector,appendAbilityReason}=await import('/public/js/marvel/mobile-ability-inspector.js');
+            const {paymentSummary}=await import('/public/js/marvel/mobile-prompt.js');
+            const opt=(name,reason,payment={},bind_id=100)=>new EffectDescriptor({
+                id:1,name,bind_id,failure_reason:reason,target_num_range:[0,0],target_payment:payment
+            });
+            const paid={0:{cost:'3',payment:[{effect_id:21,res_text:'R'},{effect_id:22,res_text:'B'}],rule:[]}};
+            const empty={0:{cost:'3',payment:[],rule:[]}};
+            const options=[opt('Attack',''),opt('Recover','no cost target'),opt('Play','',paid),
+                opt('Action','',empty),opt('Response','unknown internal callback'),opt('Attack','',{},101),opt('Cancel','')];
+            const panel=document.createElement('section');
+            const rows=cardAbilityStatuses(options,100,'card');
+            renderAbilityInspector(panel,rows,true);
+            const visible=panel.textContent;
+            renderAbilityInspector(panel,[],false);
+            const cleared=panel.hidden&&!panel.textContent;
+            const b=document.createElement('button');appendAbilityReason(b,'check pay');
+            return {states:rows.map(r=>r.state),details:rows.map(r=>r.detail),visible,cleared,
+                ignored:cardAbilityStatuses(options,100,'cost').length,
+                other:cardAbilityStatuses(options,101,'card').length,
+                reason:b.textContent,unchanged:options[2].failure_reason,
+                shortage:paymentSummary(options[2],2,['3'],false,false).context};
+        }""")
+        self.assertEqual(result["states"],["available","blocked","payment","blocked","blocked"])
+        self.assertIn("자원 지불 단계",result["details"][2])
+        self.assertIn("자원 후보가 없습니다",result["details"][3])
+        self.assertNotIn("unknown internal callback",result["visible"])
+        self.assertTrue(result["cleared"])
+        self.assertEqual(result["ignored"],0)
+        self.assertEqual(result["other"],1)
+        self.assertIn("자원 지불 조건",result["reason"])
+        self.assertEqual(result["unchanged"],"")
+        self.assertEqual(result["shortage"],"선택 자원 1개 부족")
+        self.assertEqual(self.errors,[])
+
     def test_mobile_long_ability_choices(self):
         self.start_game()
         self.page.evaluate("""async () => {

@@ -16,6 +16,7 @@ import { AutoActivate } from './auto_activate.js'
 import { Command } from './command.js'
 import { MobileAbilityChoices } from './mobile-ability-choices.js'
 import { MobileCardFocus } from './mobile-card-focus.js'
+import { appendAbilityReason } from './mobile-ability-inspector.js'
 
 ////////////////////////////////////////////////////////////////////////////////
 //
@@ -871,7 +872,7 @@ export class Effect {
 
         // These need target, so we don't auto select
         // "Thwart", "Attack"
-        if( (
+        if( (!document.body.classList.contains('mobile-layout') || options[0].failure_reason === '') && (
                 options.length == 1 || ( options.length == 2 && options[1].name == 'Cancel' )
             ) &&
             (Effect.isTimingChoice() || options[0].name_with_space != "Ask") &&
@@ -912,6 +913,10 @@ export class Effect {
                 if( json_obj.failure_reason != '' ) {
                     button.classList.add('disable')
                     button.dataset.failure_reason = json_obj.failure_reason
+                    if (document.body.classList.contains('mobile-layout')) {
+                        button.disabled = true
+                        appendAbilityReason(button, json_obj.failure_reason)
+                    }
                     if( Setting.is_debug ) {
                         button.classList.add('more-info')
                     }
