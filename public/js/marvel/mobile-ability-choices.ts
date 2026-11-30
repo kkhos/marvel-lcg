@@ -10,11 +10,18 @@ export class MobileAbilityChoices {
     private static observer: MutationObserver | null = null;
     private static frame = 0;
     private static signature = '';
+    private static inlineOnly = false;
 
     static present(source: HTMLElement, canCancel: () => boolean) {
         if (!document.body.classList.contains('mobile-layout')) return;
+        const originals = Array.from(source.querySelectorAll<HTMLButtonElement>(':scope > button'));
+        if (source !== this.source || originals.length !== this.originals.length ||
+            originals.some((button, i) => button !== this.originals[i])) {
+            this.close();
+            this.inlineOnly = false;
+        }
         this.source = source;
-        this.originals = Array.from(source.querySelectorAll<HTMLButtonElement>(':scope > button'));
+        this.originals = originals;
         this.canCancel = canCancel;
         this.init();
         this.schedule();
@@ -37,7 +44,12 @@ export class MobileAbilityChoices {
         this.cancelButton.type = 'button';
         this.cancelButton.className = 'mac-cancel';
         this.cancelButton.onclick = () => this.requestCancel();
-        dialog.append(heading, this.hint, this.list, this.cancelButton);
+        const fallback = document.createElement('button');
+        fallback.type = 'button';
+        fallback.className = 'mac-fallback';
+        fallback.textContent = '기존 선택 버튼으로 보기';
+        fallback.onclick = () => this.useInline('manual fallback');
+        dialog.append(heading, this.hint, this.list, this.cancelButton, fallback);
         // Never dismiss the mandatory choice by Escape or tapping the backdrop.
         dialog.addEventListener('cancel', e => {
             e.preventDefault();
@@ -103,6 +115,21 @@ export class MobileAbilityChoices {
         this.signature = '';
     }
 
+    // A prompt reset only closes presentation. It never submits or cancels an effect.
+    static reset() {
+        if (this.frame) cancelAnimationFrame(this.frame);
+        this.frame = 0;
+        this.originals = [];
+        this.inlineOnly = false;
+        this.close();
+    }
+
+    private static useInline(reason: string) {
+        this.inlineOnly = true;
+        this.close();
+        console.warn('[mobile choices] inline fallback:', reason, document.body.dataset.selectionStep);
+    }
+
     private static requestCancel() {
         const end = this.optionalCancel();
         if (!end) return;
@@ -141,7 +168,7 @@ export class MobileAbilityChoices {
         // Removing the old buttons invalidates all proxies immediately.
         const same = buttons.length === this.originals.length &&
             buttons.every((button, index) => button === this.originals[index]);
-        if (!same || !document.body.classList.contains('mobile-layout') ||
+        if (this.inlineOnly || !same || !document.body.classList.contains('mobile-layout') ||
             document.body.dataset.selectionStep !== 'effect' ||
             !buttons.some(button => this.enabled(button)) ||
             buttons.some(button => button.classList.contains('clicked')) ||
@@ -162,10 +189,13 @@ export class MobileAbilityChoices {
                 proxy.innerHTML = original.innerHTML;
                 proxy.disabled = !this.enabled(original);
                 proxy.onclick = () => {
-                    if (!original.isConnected || !this.originals.includes(original) || !this.enabled(original)) return;
+                    if (!original.isConnected || !this.originals.includes(original) || !this.enabled(original)) {
+                        this.useInline('stale choice');
+                        return;
+                    }
                     this.close();
-                    original.click();
-                    this.schedule();
+                    try { original.click(); }
+                    finally { this.schedule(); }
                 };
                 this.list.append(proxy);
             }
@@ -176,7 +206,8 @@ export class MobileAbilityChoices {
         if (!dialog.open) {
             source.classList.add('mac-popup-active');
             window.getSelection()?.removeAllRanges();
-            dialog.showModal();
+            try { dialog.showModal(); }
+            catch { this.useInline('modal open failed'); }
         }
     }
 }

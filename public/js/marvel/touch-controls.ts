@@ -238,25 +238,34 @@ export class TouchControls {
                 .some(name => card.classList.contains(name));
         }
         function stop() {
-            if (!gesture) return;
             const g = gesture;
             gesture = null;
-            clearTimeout(g.timer);
-            if (g.card.hasPointerCapture(g.id)) g.card.releasePointerCapture(g.id);
+            if (g) {
+                clearTimeout(g.timer);
+                try { if (g.card.hasPointerCapture(g.id)) g.card.releasePointerCapture(g.id); }
+                catch { /* The pointer or card may already have been removed. */ }
+            }
             ghost.hidden = true; zone.hidden = true;
             CardImages.setBackground(ghost, 'background-image', '');
         }
         document.addEventListener('pointerdown', e => {
             if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
-            if (!e.isPrimary || gesture) { if (gesture) { suppress(gesture.card); stop(); } return; }
-            // A fresh deliberate tap must not be swallowed by the prior drag.
+            if (!e.isPrimary) { if (gesture) { suppress(gesture.card); stop(); } return; }
+            // Recover a lost pointerup from the previous gesture without eating
+            // the first deliberate tap on the new prompt.
+            if (gesture) {
+                console.warn('[mobile touch] stale pointer recovered', document.body.dataset.selectionStep);
+                stop();
+            }
+            suppressCard = null;
             suppressUntil = 0;
             const card = cardAt(e.target);
-            if (!card || dialog.open || settings.open || (e.target as Element).closest('button,input,a,.auto-activate')) return;
+            if (!card || document.querySelector('dialog[open]') || (e.target as Element).closest('button,input,a,.auto-activate')) return;
             const g: Gesture = { id: e.pointerId, card, x: e.clientX, y: e.clientY, timer: 0, dragging: false, held: false };
             gesture = g;
             g.timer = window.setTimeout(() => {
-                if (gesture !== g || !card.isConnected) return;
+                if (gesture !== g) return;
+                if (!card.isConnected || document.querySelector('dialog[open]')) { stop(); return; }
                 g.held = true;
                 suppress(card);
                 preview(card);
@@ -275,7 +284,8 @@ export class TouchControls {
                 else if (data?.down_card_id) CardImages.setBackground(ghost, 'background-image', data.down_card_id);
                 ghost.hidden = false;
                 zone.hidden = !selectable(g.card);
-                if (g.card.isConnected) g.card.setPointerCapture(e.pointerId);
+                try { if (g.card.isConnected) g.card.setPointerCapture(e.pointerId); }
+                catch { stop(); return; }
             }
             if (g.dragging) {
                 e.preventDefault();
@@ -389,7 +399,20 @@ export class TouchControls {
                 if (target && (target.textContent?.trim() === '기록' || target.matches('.do-save,.do-load') || target.textContent?.trim() === '빠른 저장') && settings.open) settings.close();
             });
         }
-        window.addEventListener('blur', () => { if (gesture) { suppress(gesture.card); stop(); } });
+        const resetGesture = () => {
+            if (gesture) suppress(gesture.card);
+            stop();
+        };
+        window.addEventListener('blur', resetGesture);
+        window.addEventListener('pagehide', resetGesture);
+        document.addEventListener('visibilitychange', () => { if (document.hidden) resetGesture(); });
+        document.addEventListener('mobile-prompt-reset', resetGesture);
+        document.addEventListener('close', resetGesture, true);
+        // Native modal dialogs make the board inert. Do not carry a board
+        // gesture into a new mandatory choice or other dialog.
+        new MutationObserver(() => {
+            if (gesture && (document.querySelector('dialog[open]') && !gesture.held || !gesture.card.isConnected)) resetGesture();
+        }).observe(document.body, {subtree:true, childList:true, attributes:true, attributeFilter:['open']});
         (window as unknown as { MarvelTouch: { back: () => boolean } }).MarvelTouch = {
             back: () => {
                 // The visible DOM dialog is the source of truth for native back.

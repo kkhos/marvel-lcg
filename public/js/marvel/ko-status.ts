@@ -16,3 +16,15 @@ export function koGeneratedCard(cardType: string, id: string, name: string, inPl
     }
     return undefined;
 }
+
+// Keep the original card element and hit target, only replace its board artwork.
+export function renderMobileStatusBadge(element: HTMLElement, type: string, name: string, inPlay: boolean) {
+    element.querySelector(':scope > .mobile-status-badge')?.remove();
+    const status = inPlay ? koStatusCard(type, name) : undefined;
+    if (!status) return;
+    const badge = document.createElement('span');
+    badge.className = 'mobile-status-badge';
+    badge.dataset.status = name.toLowerCase();
+    badge.textContent = ({Tough:'◆',Stunned:'✦',Confused:'?'} as Record<string,string>)[name] + ' ' + status.name;
+    element.append(badge);
+}

@@ -60,6 +60,8 @@ export class Effect {
     }
 
     static reset() {
+        MobileAbilityChoices.reset()
+        document.dispatchEvent(new Event('mobile-prompt-reset'))
         Effect.options_button_div.replaceChildren()
 
         Effect.clicked_card_div = undefined
@@ -943,6 +945,8 @@ export class Effect {
     }
 
     static setOptions() {
+        MobileAbilityChoices.reset()
+        document.dispatchEvent(new Event('mobile-prompt-reset'))
         Effect.options_button_div.replaceChildren()
 
         Effect.is_in_event = ''

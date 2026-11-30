@@ -833,3 +833,32 @@ body.mobile-layout:is([data-card-focus="player"],[data-card-focus="villain"],[da
     :is(#player-all-area-hero > .card.has-mobile-hud,#player-all-hand-cards > .card):has(> .face.control_player_0) {
     --focus-owner-scale: .75;
 }
+
+/* Compact status markers retain the original card target and long-press preview. */
+.mobile-status-badge { display: none; }
+body.mobile-layout #scene .area .card.type-status-card:has(> .mobile-status-badge):not(.moving) {
+    height: calc(var(--card-height) * .25); min-height: calc(var(--card-height) * .25);
+    max-height: calc(var(--card-height) * .25);
+}
+body.mobile-layout #scene .area .card.type-status-card:has(> .mobile-status-badge):not(.moving) .face .image::before {
+    background: none !important;
+}
+body.mobile-layout #scene .area .card.type-status-card:has(> .mobile-status-badge):not(.moving) .face {
+    background: transparent !important; box-shadow: none;
+}
+body.mobile-layout #scene .area .card.type-status-card:not(.moving) > .mobile-status-badge {
+    display: flex; align-items: center; justify-content: center;
+    position: absolute; inset: 0; box-sizing: border-box; z-index: 3;
+    font: 800 22px/1.1 'Roboto Condensed', system-ui, sans-serif;
+    white-space: nowrap; letter-spacing: -1px; border: 2px solid #78b9a1;
+    border-radius: 8px; color: #e8f1eb; background: #152d26;
+    text-shadow: none; pointer-events: none;
+}
+body.mobile-layout #scene .card > .mobile-status-badge[data-status="stunned"] { color: #ffceac; border-color: #d19a7b; }
+body.mobile-layout #scene .card > .mobile-status-badge[data-status="confused"] { color: #d4c7ff; border-color: #a99acc; }
+body.mobile-layout dialog:not([open]) { display: none !important; pointer-events: none !important; }
+body.mobile-layout #touch-drop-zone[hidden], body.mobile-layout #touch-drag-ghost[hidden] {
+    display: none !important; pointer-events: none !important;
+}
+body.mobile-layout #option-buttons.mac-popup-active { pointer-events: none; }
+#mobile-ability-choice-dialog .mac-fallback { min-height: 30px; padding: 4px; font-size: 11px; color: #bdd3c6; background: transparent; }

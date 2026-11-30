@@ -486,6 +486,13 @@ class MobileRegression(unittest.TestCase):
         self.page.evaluate("() => window.choiceTest.render(Array.from({length:14},(_,i)=>'능력 '+i))")
         expect(popup).to_be_visible()
         self.assertTrue(popup.locator(".mac-list").evaluate("el => el.scrollHeight > el.clientHeight"))
+        # Falling back must leave every original choice available, not pass.
+        popup.locator(".mac-fallback").tap()
+        expect(popup).to_be_hidden()
+        expect(self.page.locator("#option-buttons")).to_be_visible()
+        self.assertEqual(self.page.evaluate("window.choiceTest.clicks"),1)
+        self.page.locator("#option-buttons > button").first.tap()
+        self.assertEqual(self.page.evaluate("window.choiceTest.clicks"),2)
         self.page.evaluate("document.getElementById('option-buttons').replaceChildren()")
         expect(popup).to_be_hidden()
         self.assertEqual(self.errors, [])
@@ -517,6 +524,41 @@ class MobileRegression(unittest.TestCase):
         self.assertAlmostEqual(result["iw"], result["w"], delta=1)
         self.assertAlmostEqual(result["ih"], result["h"], delta=1)
         self.assertEqual(result["animation"], "none")
+
+    def test_mobile_status_badge_and_touch_cleanup(self):
+        self.start_game()
+        result=self.page.evaluate("""async () => {
+            const {renderMobileStatusBadge}=await import('/public/js/marvel/ko-status.js');
+            const board=document.getElementById('area-villain');
+            const nodes=[];
+            const result=[];
+            for(const name of ['Tough','Stunned','Confused']) {
+                const el=document.createElement('div');
+                el.className='card type-status-card';
+                el.innerHTML='<div class="face"><div class="image"></div></div>';
+                board.append(el);nodes.push(el);
+                renderMobileStatusBadge(el,'StatusCard',name,true);
+                const badge=el.querySelector('.mobile-status-badge');
+                result.push({label:badge.textContent,display:getComputedStyle(badge).display,
+                    hit:getComputedStyle(badge).pointerEvents,art:getComputedStyle(el.querySelector('.image'),'::before').backgroundImage});
+                renderMobileStatusBadge(el,'StatusCard',name,false);
+                if(el.querySelector('.mobile-status-badge'))throw new Error('stale badge');
+            }
+            nodes.forEach(n=>n.remove());
+            const ghost=document.getElementById('touch-drag-ghost'), zone=document.getElementById('touch-drop-zone');
+            ghost.hidden=false;zone.hidden=false;
+            document.dispatchEvent(new Event('mobile-prompt-reset'));
+            return {result,clean:ghost.hidden&&zone.hidden,
+                inert:getComputedStyle(zone).pointerEvents==='none'};
+        }""")
+        self.assertEqual([r["label"] for r in result["result"]],["◆ 강인함","✦ 기절","? 혼란"])
+        for badge in result["result"]:
+            self.assertEqual(badge["display"],"flex")
+            self.assertEqual(badge["hit"],"none")
+            self.assertEqual(badge["art"],"none")
+        self.assertTrue(result["clean"])
+        self.assertTrue(result["inert"])
+        self.assertEqual(self.errors, [])
 
     def test_ko_generated_drone(self):
         self.goto("/main")

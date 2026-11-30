@@ -1,4 +1,5 @@
 import { koCard } from './ko-cards.js';
+import { renderMobileStatusBadge } from './ko-status.js';
 import { Lib } from './lib.js'
 import { ButtonSetting, Setting } from './settings.js'
 import { CardDescriptor } from './descriptor.js'
@@ -707,6 +708,7 @@ class CardRender {
         // clean all card_type
         Lib.game.removeTypeClasses(card_div)
         Lib.game.addTypeClass(card_div, card.card_type, card.name)
+        renderMobileStatusBadge(card_div, card.card_type, card.name, card.is_face_up && card.is_in_play);
 
         if( card_div.style.getPropertyValue('--bg-image-true') != `url("${pic_id}")` ) {
             card_div.style.setProperty('--bg-image-true', `url("${pic_id}")`)
