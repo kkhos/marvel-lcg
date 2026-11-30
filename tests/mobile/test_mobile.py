@@ -1496,6 +1496,37 @@ class MobileRegression(unittest.TestCase):
         import sys
         subprocess.run([sys.executable, "-c", "import socket\nimport unittest\n\nfrom engine.network.net_lib import NetLib\n\n\nclass PortLifecycleTests(unittest.TestCase):\n    def test_active_listener_and_recently_closed_listener(self):\n        host = \"127.0.0.1\"\n        with socket.socket() as listener:\n            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\n            listener.bind((host, 0))\n            port = listener.getsockname()[1]\n            listener.listen(1)\n            self.assertFalse(NetLib.IsPortAvailable(host, port))\n            with socket.create_connection((host, port), timeout=2) as peer:\n                conn, _ = listener.accept()\n                with conn:\n                    conn.shutdown(socket.SHUT_WR)\n                    self.assertEqual(peer.recv(1), b\"\")\n                    peer.shutdown(socket.SHUT_WR)\n                    self.assertEqual(conn.recv(1), b\"\")\n        self.assertTrue(NetLib.IsPortAvailable(host, port))\n\nunittest.main()\n"], cwd=Path(__file__).resolve().parents[2], check=True)
 
+    def test_mobile_live_statistics_card_orientation(self):
+        self.start_game()
+        self.page.evaluate("""async () => {
+            const url=performance.getEntriesByType('resource').find(e=>new URL(e.name).pathname==='/public/js/marvel/notify.js').name;
+            const {Notify}=await import(url);
+            const cardsUrl=performance.getEntriesByType('resource').find(e=>new URL(e.name).pathname==='/public/js/marvel/cards.js').name;
+            const {Cards}=await import(cardsUrl);
+            // Real Crimson Cowl catalog classification, not a guessed ID suffix.
+            window.statisticsOrientationReady=()=>Cards.isLandscapeStatisticsCard('01137b');
+            window.showStatisticsOrientation=()=>Notify.showStatistics('01137b','Resolve',1);
+        }""")
+        self.page.wait_for_function("window.statisticsOrientationReady()")
+        # The card image endpoint uses the raw card ID; serve native Korean-style art.
+        import base64
+        native=self.page.evaluate("""() => {
+            const c=document.createElement('canvas');c.width=176;c.height=127;
+            const ctx=c.getContext('2d');ctx.fillStyle='#ad643d';ctx.fillRect(0,0,176,127);
+            return c.toDataURL('image/png').split(',')[1];
+        }""")
+        self.page.route("**/01137b",lambda route:route.fulfill(status=200,content_type="image/png",body=base64.b64decode(native)))
+        self.page.evaluate("window.showStatisticsOrientation()")
+        art=self.page.locator(".noti .statistics-notify-art.landscape").last
+        expect(art).to_have_attribute("data-art-orientation","landscape")
+        result=art.evaluate("""el=>{
+            const b=el.getBoundingClientRect(),i=el.querySelector('img').getBoundingClientRect();
+            return {ratio:b.width/b.height,art:i.width/i.height};
+        }""")
+        self.assertAlmostEqual(result["ratio"],176/127,delta=.04)
+        self.assertAlmostEqual(result["art"],176/127,delta=.04)
+        self.assertEqual(self.errors, [])
+
     def test_mobile_statistics_card_orientation(self):
         self.start_game()
         self.page.evaluate("""async () => {

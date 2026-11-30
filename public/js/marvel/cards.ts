@@ -1415,6 +1415,12 @@ export class Cards {
         load_translate()
     }
 
+    static isLandscapeStatisticsCard(card_id: string): boolean {
+        return Cards.cards.some(card => card?.card_id === card_id && card.card_type_base === 'Scheme') ||
+            ['MainScheme','EncounterSideScheme','PlayerSideScheme','Insert'].includes(
+                Cards.card_statistics.const_card_dict[card_id]?.type);
+    }
+
     static getText(card_id: string): string {
         const korean = koCard(card_id)?.text;
         if (korean !== undefined) return korean;

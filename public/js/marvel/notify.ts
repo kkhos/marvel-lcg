@@ -1,4 +1,6 @@
 import { Setting } from './settings.js'
+import { Cards } from './cards.js'
+import { statisticsCardThumbnail } from './statistics-art.js'
 import { koHtml, koLabel, koStatistic } from './ko-game.js'
 // @ts-ignore
 import { Notifications } from '../lib/notifications.js'
@@ -66,7 +68,7 @@ export class Notify {
         destroyOnClick = true,
         clickFunction = undefined,
     ) {
-        Notify.notis.create(
+        return Notify.notis.create(
             koLabel(title),
             ex_class_name,
             koHtml(description),
@@ -83,7 +85,7 @@ export class Notify {
 
         let class_name = 'statistics'
         let div_test = `<span class='${class_name}'>${text}</span>`
-        Notify.create("STATISTIC", "", div_test)
+        return Notify.create("STATISTIC", "", div_test)
     }
 
     static showStatistics(card_id: string, text: string, count: number) {
@@ -97,9 +99,28 @@ export class Notify {
         //     text = "Defeated"
         // }
 
-        let notify_text = `<img class='statistics-notify-img' style='--bg-image-true: url("${card_id}")'></img>  ${koStatistic(text)} ${count}회`
-
-        Notify.showStatisticsText(notify_text)
+        const notification = Notify.showStatisticsText(
+            `<span class="statistics-notify-art-placeholder"></span> ${koStatistic(text)} ${count}회`);
+        const placeholder = notification?.querySelector('.statistics-notify-art-placeholder');
+        if (placeholder) {
+            const thumbnail = statisticsCardThumbnail(card_id, Cards.isLandscapeStatisticsCard(card_id), true);
+            thumbnail.classList.add('statistics-notify-art');
+            placeholder.replaceWith(thumbnail);
+            // Image orientation may arrive after the initial toast measurement.
+            const card = notification.querySelector('.noticard');
+            if (card) {
+                const observer = new ResizeObserver(() => {
+                    if (!notification.isConnected || notification.classList.contains('out')) {
+                        observer.disconnect();
+                        return;
+                    }
+                    notification.style.height = 'calc(0.25rem + ' + card.getBoundingClientRect().height + 'px)';
+                });
+                observer.observe(card);
+                // Toasts normally expire within seconds; bound observer lifetime.
+                window.setTimeout(() => observer.disconnect(), 15000);
+            }
+        }
     }
 
     static showCommand(text: string) {

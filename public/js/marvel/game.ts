@@ -3,7 +3,8 @@ import { ClassName } from './class_name.js'
 import { Message } from './message.js'
 import { Cards } from './cards.js';
 import { HoverCard } from './hover.js';
-import { CardImages } from '../module/card_images.js';
+import { statisticsCardThumbnail } from './statistics-art.js';
+export { statisticsCardThumbnail } from './statistics-art.js';
 
 
 // Define the structure for the statistics data
@@ -14,25 +15,6 @@ interface PlayerStats {
     thwarted_threat: number;
     // Add any future keys from KEY_NAME here
     [key: string]: number; // Allows indexing by string keys for generic stats
-}
-
-// Statistics images are ordinary <img> elements rather than board cards.
-// Scheme art can be a native landscape bitmap or the old sideways portrait.
-export function statisticsCardThumbnail(source: string, landscape: boolean): HTMLElement {
-    const frame = document.createElement('span');
-    frame.className = 'statistics-card-thumbnail';
-    if (landscape) frame.classList.add('landscape');
-    const img = document.createElement('img');
-    img.alt = source;
-    const update = () => {
-        if (!img.naturalWidth || !img.naturalHeight) return;
-        frame.dataset.artOrientation = img.naturalWidth > img.naturalHeight ? 'landscape' : 'portrait';
-    };
-    img.addEventListener('load', update);
-    frame.append(img);
-    CardImages.setImage(img, source);
-    if (img.complete) update();
-    return frame;
 }
 
 class GameStatistics {
