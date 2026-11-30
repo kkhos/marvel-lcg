@@ -1725,17 +1725,25 @@ class MobileRegression(unittest.TestCase):
         self.assertTrue(self.page.url.split('?')[0].endswith('/main'))
         self.assertEqual(self.errors, [])
 
-    def test_mobile_3d_table_toggle_and_projection(self):
+    def test_mobile_flat_table_ignores_legacy_3d(self):
+        # Simulate a previously enabled setting and old resume URL.
+        self.page.add_init_script("""() => {
+            if (location.pathname === '/scene') {
+                localStorage.setItem('form_cache_data', JSON.stringify({scene_3d:true}));
+            }
+            if (location.pathname === '/' || location.pathname === '/marvel') {
+                const url = new URL(location.href);
+                url.searchParams.set('3d_scene','');
+                history.replaceState(history.state,'',url);
+            }
+        }""")
         self.start_game()
         self.wait_hand_images()
         settings=self.page.locator("#mobile-settings-dialog")
         self.page.locator("#right-side-bar-handle").tap()
-        toggle=settings.locator("#mobile-scene-3d-toggle")
-        expect(toggle).to_have_attribute("aria-pressed","false")
-        toggle.tap()
-        expect(toggle).to_have_attribute("aria-pressed","true")
+        expect(settings.locator("#mobile-scene-3d-toggle")).to_have_count(0)
         settings.get_by_role("button",name="닫기 ×").tap()
-        self.assertTrue(self.page.locator("body").evaluate("el=>el.classList.contains('mobile-scene-3d')"))
+        self.assertFalse(self.page.locator("body").evaluate("el=>el.classList.contains('mobile-scene-3d')"))
         result=self.page.evaluate("""async () => {
             const url=performance.getEntriesByType('resource').find(e=>new URL(e.name).pathname==='/public/js/marvel/scene.js').name;
             const {convertScenePosToWindowPos:forward,getMousePositionInScene:inverse}=await import(url);
@@ -1762,13 +1770,9 @@ class MobileRegression(unittest.TestCase):
             self.assertLess(p["screen"],2)
             self.assertLess(p["roundtrip"],.01)
         self.assertTrue(result["hit"])
-        self.assertIn("matrix3d",result["transform"])
+        self.assertEqual(result["transform"],"none")
         self.assertFalse(result["desktop"])
         self.bounds(self.page.locator("#right-side-bar-handle"))
-        self.page.locator("#right-side-bar-handle").tap()
-        toggle.tap()
-        expect(toggle).to_have_attribute("aria-pressed","false")
-        settings.get_by_role("button",name="닫기 ×").tap()
         self.assertEqual(self.page.locator("#scene").evaluate("el=>getComputedStyle(el).transform"),"none")
         self.assertFalse(self.page.locator("body").evaluate("el=>el.classList.contains('mobile-scene-3d')"))
         self.assertEqual(self.errors, [])

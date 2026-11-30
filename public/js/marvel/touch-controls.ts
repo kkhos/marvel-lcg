@@ -2,7 +2,6 @@ import { koCard, koCardSource } from './ko-cards.js';
 import { koStatusCard, koGeneratedCard } from './ko-status.js';
 import { koTraitLabel } from './ko-traits.js';
 import { MobileCardFocus } from './mobile-card-focus.js';
-import { Scene } from './scene.js';
 import { DiagnosticReport } from './diagnostic-report.js';
 import { Cards } from './cards.js';
 import { ClassName } from './class_name.js';
@@ -357,7 +356,7 @@ export class TouchControls {
             document.body.append(sidebarHandle, settings);
             settings.append(header, sidebar);
             sidebar.prepend(DiagnosticReport.button());
-            sidebar.append(MobileCardFocus.toggleButton(), Scene.mobile3dButton());
+            sidebar.append(MobileCardFocus.toggleButton());
             sidebarHandle.setAttribute('role', 'button');
             sidebarHandle.setAttribute('tabindex', '0');
             sidebarHandle.setAttribute('aria-expanded', 'false');

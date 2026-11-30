@@ -226,12 +226,12 @@
     label.append(el('small','ml-option-help',desc));
   }
   if(rules){rules.open=true;moveOption(pages[1],rules,null,'일반 플레이에서는 기본 규칙을 유지하는 것을 권장합니다.');}
-  for(const [id,desc] of [['statistics_notification','플레이 중 통계 알림 표시 빈도'],['show_achievement','업적 달성 시 알림 표시'],['show_deck_during_full_search','덱 전체 검색 능력 사용 시 덱 표시'],['scene_3d','게임판을 살짝 기울이는 실험적 입체 연출입니다. 게임 중 설정에서 즉시 끌 수 있습니다.']]){
+  for(const [id,desc] of [['statistics_notification','플레이 중 통계 알림 표시 빈도'],['show_achievement','업적 달성 시 알림 표시'],['show_deck_during_full_search','덱 전체 검색 능력 사용 시 덱 표시']]){
     const input=q('#'+id);
     if(input)moveOption(pages[2],input.closest('label')||input.parentElement,null,desc);
   }
-  const renderLabel=q('#scene_3d')?.closest('label');
-  if(renderLabel)for(const n of renderLabel.childNodes)if(n.nodeType===Node.TEXT_NODE&&n.textContent.includes('3D Render'))n.textContent=' 3D 테이블 (실험적)';
+  // Remove the mobile-only unsupported option; desktop retains the original form.
+  q('#scene_3d')?.closest('label')?.remove();
   moveOption(pages[3],q('#hide_bug_report')?.closest('label'),null,'오류 분석을 위해 메시지 표시를 유지하는 것을 권장합니다.');
   pages[3].append(el('p','ml-option-help','게임 중에는 설정 → 버그 신고용 로그 내보내기를 이용할 수 있습니다.'));
   moveOption(pages[3],q('#clearCacheButton'),null,'저장된 게임 준비 설정을 초기화합니다.');

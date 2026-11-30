@@ -239,10 +239,7 @@ export class HoverCard{
 
                 let max_v = card_div.offsetWidth * Scene.scale
                 const pos = convertScenePosToWindowPos(x, y)
-                if (Scene.mobile3d) {
-                    const projected = card_div.getBoundingClientRect();
-                    HoverCard.onMouseMove(projected.left, projected.top, projected.width, projected.height);
-                } else HoverCard.onMouseMove(pos.x, pos.y, max_v, max_v)
+                HoverCard.onMouseMove(pos.x, pos.y, max_v, max_v)
 
                 HoverCard.set2(card_div, bg_image)
 
@@ -366,9 +363,7 @@ export class HoverCard{
         const pos = convertScenePosToWindowPos(rect.left, rect.top)
         const w = card_div.offsetWidth * Scene.scale
         const preview_rect = HoverCard.getPreviewRect()
-        const projected = Scene.mobile3d ? card_div.getBoundingClientRect() : null;
-        const is_overlay = Lib.isOverlapping(projected?.left ?? pos.x, projected?.top ?? pos.y,
-            projected?.width ?? w, projected?.height ?? w,
+        const is_overlay = Lib.isOverlapping(pos.x, pos.y, w, w,
             preview_rect.left, preview_rect.top, preview_rect.width, preview_rect.height)
         if( is_overlay ) {
             HoverCard.whenOverlay()

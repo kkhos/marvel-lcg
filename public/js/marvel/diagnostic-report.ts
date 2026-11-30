@@ -82,7 +82,6 @@ export class DiagnosticReport {
             state:{phase:w?.phase,round:w?.round_id,render:w?.render_id,step:g?.current_step_id,
                 asking:g?.asking_players,paused:g?.is_pause,lost_connection:g?.is_lost_connect,game_over:g?.game_over,
                 selection_step:document.body.dataset.selectionStep,focus_player:document.body.dataset.focusPlayer,
-                mobile_3d:document.body.classList.contains('mobile-scene-3d'),
                 selected_effect:this.bounded(selection,24000),
                 options:this.bounded(e?.response_json_ask?.options,100000),
                 dialogs:Array.from(document.querySelectorAll('dialog[open]')).map(x=>x.id),
