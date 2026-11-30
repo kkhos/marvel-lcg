@@ -1727,16 +1727,16 @@ class MobileRegression(unittest.TestCase):
 
     def test_mobile_flat_table_ignores_legacy_3d(self):
         # Simulate a previously enabled setting and old resume URL.
-        self.page.add_init_script("""() => {
-            if (location.pathname === '/scene') {
+        self.page.add_init_script("""(() => {
+            if (location.pathname === '/scene' || location.pathname === '/scene.html') {
                 localStorage.setItem('form_cache_data', JSON.stringify({scene_3d:true}));
             }
-            if (location.pathname === '/' || location.pathname === '/marvel') {
+            if (location.pathname === '/' || location.pathname === '/marvel' || location.pathname === '/marvel.html') {
                 const url = new URL(location.href);
                 url.searchParams.set('3d_scene','');
                 history.replaceState(history.state,'',url);
             }
-        }""")
+        })();""")
         self.start_game()
         self.wait_hand_images()
         settings=self.page.locator("#mobile-settings-dialog")
