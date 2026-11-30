@@ -295,6 +295,47 @@ class MobileRegression(unittest.TestCase):
         self.assertEqual(result["original"], result["after"])
         self.assertEqual(self.errors, [])
 
+    def test_mobile_neon_actionable_board_cards(self):
+        self.start_game()
+        result=self.page.evaluate("""async () => {
+            const {MobileCardFocus:F}=await import('/public/js/marvel/mobile-card-focus.js');
+            const nodes=[];
+            const add=(id)=>{
+                const e=document.createElement('div');
+                e.className='card type-upgrade';
+                e.style.cssText='transition:none!important;--x:500;--y:646';
+                e.innerHTML='<div class="face control_player_0"><div class="image"><div class="info_pay"></div></div></div>';
+                document.getElementById(id).append(e);nodes.push(e);return e;
+            };
+            const upgrade=add('player-all-area-hero'),support=add('player-all-supports'),ally=add('player-all-allies');
+            const size=e=>{const m=new DOMMatrixReadOnly(getComputedStyle(e).transform);return Math.hypot(m.a,m.b)};
+            const style=e=>getComputedStyle(e.querySelector('.info_pay'),'::after');
+            const color=e=>getComputedStyle(e.querySelector('.image')).getPropertyValue('--color1').trim();
+            try {
+                F.setPhase('Enemy Activation',1);F.setTimingPrompt('Interrupt');
+                const before=nodes.map(size);
+                upgrade.classList.add('highlight-effect');
+                support.classList.add('highlight-targets');
+                ally.classList.add('highlight-pay');
+                const after=nodes.map(size),colors=nodes.map(color),animations=nodes.map(e=>style(e).animationName);
+                upgrade.classList.add('selected');
+                const selected=size(upgrade),selectedColor=color(upgrade),selectedAnimation=style(upgrade).animationName;
+                upgrade.classList.remove('selected','highlight-effect');
+                const restored=size(upgrade);
+                F.setTimingPrompt();
+                return {before,after,colors,animations,selected,selectedColor,selectedAnimation,restored};
+            } finally {nodes.forEach(e=>e.remove());F.setTimingPrompt();}
+        }""")
+        for before,after in zip(result["before"],result["after"]):
+            self.assertGreater(after,before*1.10)
+        self.assertEqual(result["colors"],["#39ff88","#ff496c","#32dfff"])
+        self.assertEqual(result["animations"],["mobile-neon-breathe"]*3)
+        self.assertGreater(result["selected"],result["after"][0])
+        self.assertEqual(result["selectedColor"],"#ffe34d")
+        self.assertEqual(result["selectedAnimation"],"none")
+        self.assertAlmostEqual(result["restored"],result["before"][0],places=4)
+        self.assertEqual(self.errors,[])
+
     def test_two_player_turn_focus_ratio(self):
         self.start_game()
         result = self.page.evaluate("""async () => {

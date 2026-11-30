@@ -505,25 +505,47 @@ body.mobile-layout #game-over-buttons button { min-width:100px; }
 body.mobile-layout #game-over-buttons button:disabled { opacity:.55; pointer-events:none; }
 body.mobile-layout #game-over-buttons button[hidden] { display:none!important; }
 
-/* Compact mint/gold highlights on touch screens. Keep selection semantics and
-   card images, rather than coloring the entire artwork. */
+/* Mobile neon feedback: solid ring stays visible; only the halo breathes.
+   No animation of the card image, camera, opacity, or 3D transforms. */
 body.mobile-layout #scene .card.highlight-effect .face .image,
 body.mobile-layout #scene .card.activating:not(.selected):not(.highlight-targets) .face .image {
-    --color1:#91e0b6;--color2:#5fa987;
+    --color1:#39ff88;--color2:#00c965;
 }
-body.mobile-layout #scene .card.highlight-pay .face .image {--color1:#d5c17c;--color2:#8a8053}
-body.mobile-layout #scene .card.highlight-targets .face .image,
-body.mobile-layout #scene .card.forced-action-effect .face .image {--color1:#ee9b8c;--color2:#b56861}
-body.mobile-layout #scene .card.selected .face .image,
-body.mobile-layout #scene .card.selected-pay .face .image {
-    --color1:#f5d681;--color2:#c3a857;outline:4px solid #f5d681!important;outline-offset:-4px;
+body.mobile-layout #scene .card.highlight-targets .face .image {
+    --color1:#ff496c;--color2:#ff2258;
+}
+body.mobile-layout #scene .card.highlight-effect.forced-action-effect .face .image {
+    --color1:#ff9847;--color2:#ff5b29;
+}
+body.mobile-layout #scene .card.highlight-pay .face .image {
+    --color1:#32dfff;--color2:#00b8ef;
 }
 body.mobile-layout #scene .card.activating:not(.selected):not(.highlight-targets) .face .image {
-    box-shadow:0 0 0 4px var(--color1),0 0 7px var(--color2)!important;
+    box-shadow:0 0 0 4px var(--color1),0 0 9px var(--color2)!important;
 }
-body.mobile-layout #scene .card:is(.highlight-effect,.highlight-pay,.highlight-targets,.selected,.selected-pay) .face .image .info_pay::after {
-    box-shadow:inset 0 0 0 4px var(--color1),0 0 7px var(--color2)!important;
+body.mobile-layout #scene .card:is(.highlight-effect,.highlight-pay,.highlight-targets):not(.selected):not(.moving):not(.hide) .face .image .info_pay::after {
+    outline:4px solid var(--color1);
+    outline-offset:-2px;
+    box-shadow:0 0 7px 2px var(--color2);
+    background:transparent;
+    pointer-events:none;
+    animation:mobile-neon-breathe 1.6s ease-in-out infinite alternate;
+}
+@keyframes mobile-neon-breathe {
+    from {box-shadow:0 0 6px 1px var(--color2)}
+    to {box-shadow:0 0 15px 4px var(--color2)}
+}
+body.mobile-layout #scene .card:is(.selected,.select-card-pay,.selected-pay) .face .image {
+    --color1:#ffe34d;--color2:#eab400;outline:4px solid var(--color1)!important;outline-offset:-4px;
+}
+body.mobile-layout #scene .card:is(.selected,.select-card-pay,.selected-pay) .face .image .info_pay::after {
+    box-shadow:inset 0 0 0 4px var(--color1),0 0 12px 3px var(--color2)!important;
     animation:none;
+}
+@media(prefers-reduced-motion:reduce) {
+    body.mobile-layout #scene .card:is(.highlight-effect,.highlight-pay,.highlight-targets) .face .image .info_pay::after {
+        animation:none!important;
+    }
 }
 body.mobile-layout #scene .card.selected::after {
     font-size:calc(2 * var(--font-size));inset:4px 4px auto auto;width:1.3em;height:1.3em;
@@ -710,12 +732,12 @@ body.mobile-layout:is([data-card-focus="player"],[data-timing-focus],[data-card-
 body.mobile-layout #player-all-hand-cards .card,
 body.mobile-layout #player-all-hand-cards:hover .card {
     transform: translate3d(calc(var(--left) + var(--focus-hand-offset,0px) * var(--focus-hand-spread,0)),var(--top),var(--t-z))
-        rotate(calc(var(--hand-angle,0deg) * (1 - var(--focus-hand-spread,0) * .6))) scale(calc(var(--focus-hand-scale,1.22) * var(--focus-owner-scale,1)));
+        rotate(calc(var(--hand-angle,0deg) * (1 - var(--focus-hand-spread,0) * .6))) scale(calc(var(--focus-hand-scale,1.22) * var(--focus-owner-scale,1) * var(--mobile-choice-scale,1)));
     transform-origin: center bottom;
 }
 body.mobile-layout #player-all-hand-cards .card.selected {
     transform: translate3d(calc(var(--left) + var(--focus-hand-offset,0px) * var(--focus-hand-spread,0)),calc(var(--top) - 20px),var(--t-z))
-        rotate(0) scale(calc(var(--focus-hand-scale,1.22) * var(--focus-owner-scale,1)));
+        rotate(0) scale(calc(var(--focus-hand-scale,1.22) * var(--focus-owner-scale,1) * var(--mobile-choice-scale,1)));
 }
 body.mobile-layout:is([data-card-focus="player"],[data-timing-focus],[data-card-focus="villain"][data-focus-player],[data-card-focus="mulligan"][data-focus-player],[data-card-focus="discard"][data-focus-player]) #scene :is(#player-all-area-hero,#player-all-allies,#player-all-supports) > .card:not(.hide):not(.moving) {
     --focus-board-scale: 1.23; --focus-board-rise: -50px;
@@ -740,7 +762,7 @@ body.mobile-layout[data-card-focus="villain"] #scene :is(#area-schemes-main,#are
 }
 body.mobile-layout #scene :is(#player-all-area-hero,#player-all-allies,#player-all-supports,#area-villain,#player-all-engaged-minions,#area-schemes-main,#area-schemes-side)
     > .card:not(.moving) {
-    transform: translate3d(var(--left),calc(var(--top) + var(--focus-board-rise,0px)),var(--t-z)) scale(calc(var(--focus-board-scale,1) * var(--focus-owner-scale,1)));
+    transform: translate3d(var(--left),calc(var(--top) + var(--focus-board-rise,0px)),var(--t-z)) scale(calc(var(--focus-board-scale,1) * var(--focus-owner-scale,1) * var(--mobile-choice-scale,1)));
     transform-origin: center center;
 }
 body.mobile-layout #scene #area-villain > .card {transform-origin: center top}
@@ -899,4 +921,21 @@ body.mobile-layout #mobile-pile-bar button {
     border:1px solid #6a947c;border-radius:6px;padding:3px 7px;
     color:#e8f1eb;background:#233e32;font:700 11px/1.15 system-ui,sans-serif;
     white-space:nowrap;
+}
+
+/* Enlarge actionable board cards (including installed upgrades/supports),
+   not all cards indiscriminately. Preserve logical positions and hit targets. */
+body.mobile-layout:not([data-card-focus="off"]) #scene :is(#player-all-area-hero,#player-all-allies,#player-all-supports) > .card:is(.highlight-effect,.highlight-targets,.highlight-pay):not(.hide):not(.moving) {
+    --mobile-choice-scale:1.12;
+}
+body.mobile-layout:not([data-card-focus="off"]) #scene #player-all-hand-cards > .card:is(.highlight-effect,.highlight-targets,.highlight-pay):not(.hide):not(.moving) {
+    --mobile-choice-scale:1.08;
+}
+body.mobile-layout:not([data-card-focus="off"]) #scene :is(#player-all-area-hero,#player-all-allies,#player-all-supports,#player-all-hand-cards) > .card.selected:not(.hide):not(.moving) {
+    --mobile-choice-scale:1.18;
+    z-index:5;
+}
+/* Avoid additional enlargement of every playable card in a crowded hand. */
+body.mobile-layout #player-all-hand-cards:has(> .card:nth-child(7 of .card:not(.hide))) > .card:not(.selected) {
+    --mobile-choice-scale:1;
 }
