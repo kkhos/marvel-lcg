@@ -451,9 +451,8 @@ body.mobile-layout #session-statistics th {
 }
 body.mobile-layout #session-statistics th:first-child { width: 56px; }
 body.mobile-layout #session-statistics td:first-child { padding: 2px; }
-body.mobile-layout #session-statistics td img {
-    display: block; width: 38px !important; height: auto; margin: auto;
-}
+body.mobile-layout #session-statistics .statistics-card-thumbnail { width: 38px; }
+body.mobile-layout #session-statistics .statistics-card-thumbnail.landscape { width: 52px; max-width: 100%; }
 body.mobile-layout #game-over-buttons {
     grid-area: buttons; position: static; display: flex; flex-direction: row;
     flex-wrap: wrap; justify-content: center; gap: 8px; padding: 0;

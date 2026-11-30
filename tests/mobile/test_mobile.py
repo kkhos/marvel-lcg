@@ -1444,6 +1444,57 @@ class MobileRegression(unittest.TestCase):
         import sys
         subprocess.run([sys.executable, "-c", "import socket\nimport unittest\n\nfrom engine.network.net_lib import NetLib\n\n\nclass PortLifecycleTests(unittest.TestCase):\n    def test_active_listener_and_recently_closed_listener(self):\n        host = \"127.0.0.1\"\n        with socket.socket() as listener:\n            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\n            listener.bind((host, 0))\n            port = listener.getsockname()[1]\n            listener.listen(1)\n            self.assertFalse(NetLib.IsPortAvailable(host, port))\n            with socket.create_connection((host, port), timeout=2) as peer:\n                conn, _ = listener.accept()\n                with conn:\n                    conn.shutdown(socket.SHUT_WR)\n                    self.assertEqual(peer.recv(1), b\"\")\n                    peer.shutdown(socket.SHUT_WR)\n                    self.assertEqual(conn.recv(1), b\"\")\n        self.assertTrue(NetLib.IsPortAvailable(host, port))\n\nunittest.main()\n"], cwd=Path(__file__).resolve().parents[2], check=True)
 
+    def test_mobile_statistics_card_orientation(self):
+        self.start_game()
+        self.page.evaluate("""async () => {
+            const url=performance.getEntriesByType('resource').find(e=>new URL(e.name).pathname==='/public/js/marvel/game.js').name;
+            const {statisticsCardThumbnail}=await import(url);
+            const make=(w,h)=>{
+                const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+                const ctx=canvas.getContext('2d');
+                ctx.fillStyle='#bd8b43';ctx.fillRect(0,0,w,h);
+                ctx.fillStyle='#225f8a';ctx.fillRect(0,0,w/3,h/3);
+                return canvas.toDataURL('image/png');
+            };
+            const table=document.getElementById('session-statistics');
+            table.replaceChildren();
+            const body=table.createTBody();
+            for(const [id,src,landscape] of [
+                ['native',make(176,127),true],
+                ['legacy',make(127,176),true],
+                ['portrait',make(127,176),false]
+            ]) {
+                const row=body.insertRow();
+                const frame=statisticsCardThumbnail(src,landscape);
+                frame.id='stats-art-'+id;
+                row.insertCell().append(frame);
+                row.insertCell().textContent='1';
+            }
+        }""")
+        for name,orientation in [('native','landscape'),('legacy','portrait'),('portrait','portrait')]:
+            expect(self.page.locator('#stats-art-'+name)).to_have_attribute('data-art-orientation',orientation)
+        result=self.page.evaluate("""() => {
+            const read=id=>{
+                const frame=document.getElementById('stats-art-'+id);
+                const img=frame.querySelector('img');
+                const rect=img.getBoundingClientRect(), box=frame.getBoundingClientRect();
+                const m=new DOMMatrixReadOnly(getComputedStyle(img).transform);
+                return {width:rect.width,height:rect.height,frameWidth:box.width,frameHeight:box.height,rotated:Math.abs(m.b)>.9};
+            };
+            return ['native','legacy','portrait'].map(read);
+        }""")
+        native,legacy,portrait=result
+        for card in (native,legacy):
+            self.assertGreater(card['width'],card['height'])
+            self.assertAlmostEqual(card['width']/card['height'],176/127,delta=.03)
+            self.assertAlmostEqual(card['width'],card['frameWidth'],delta=1)
+            self.assertAlmostEqual(card['height'],card['frameHeight'],delta=1)
+        self.assertFalse(native['rotated'])
+        self.assertTrue(legacy['rotated'])
+        self.assertFalse(portrait['rotated'])
+        self.assertLess(portrait['width'],portrait['height'])
+        self.assertEqual(self.errors, [])
+
     def test_mobile_game_over_layout(self):
         self.start_game()
         # Render a deterministic result without ending the actual server game.

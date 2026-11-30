@@ -16,6 +16,25 @@ interface PlayerStats {
     [key: string]: number; // Allows indexing by string keys for generic stats
 }
 
+// Statistics images are ordinary <img> elements rather than board cards.
+// Scheme art can be a native landscape bitmap or the old sideways portrait.
+export function statisticsCardThumbnail(source: string, landscape: boolean): HTMLElement {
+    const frame = document.createElement('span');
+    frame.className = 'statistics-card-thumbnail';
+    if (landscape) frame.classList.add('landscape');
+    const img = document.createElement('img');
+    img.alt = source;
+    const update = () => {
+        if (!img.naturalWidth || !img.naturalHeight) return;
+        frame.dataset.artOrientation = img.naturalWidth > img.naturalHeight ? 'landscape' : 'portrait';
+    };
+    img.addEventListener('load', update);
+    frame.append(img);
+    CardImages.setImage(img, source);
+    if (img.complete) update();
+    return frame;
+}
+
 class GameStatistics {
     static currentStats: PlayerStats[] = [];
     static sortKey: string | null = null;
@@ -94,12 +113,7 @@ class GameStatistics {
                 if (key === 'id') {
                     const card = Cards.getCard(stats.id);
                     if (card && card.pic_id !== undefined) {
-                        const img = document.createElement('img');
-                        CardImages.setImage(img, card.pic_id);
-                        img.alt = `${card.pic_id}`; // Add alt text for accessibility
-                        img.style.width = '50px'; // Adjust size as needed
-                        img.style.height = 'auto';
-                        cell.appendChild(img);
+                        cell.append(statisticsCardThumbnail(card.pic_id, card.card_type_base === 'Scheme'));
                         cell.onmouseenter = () => {
                             HoverCard.showLogImage(stats.id, card.pic_id)
                         }

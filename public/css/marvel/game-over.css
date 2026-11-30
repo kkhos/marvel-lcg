@@ -213,3 +213,22 @@
 #game-over-buttons button.main-menu { background-color:#2e6b57; }
 #game-over-buttons button.retry-game { background-color:#30493e; }
 #game-over-buttons button[hidden] { display:none!important; }
+
+/* Keep actual card proportions in statistics, including legacy sideways art. */
+#session-statistics .statistics-card-thumbnail {
+    display: block; position: relative; width: 50px; margin: auto;
+}
+#session-statistics .statistics-card-thumbnail img {
+    display: block; width: 100%; height: auto; object-fit: contain; margin: auto;
+}
+#session-statistics .statistics-card-thumbnail.landscape {
+    width: 69px; aspect-ratio: 176 / 127;
+}
+#session-statistics .statistics-card-thumbnail.landscape img {
+    position: absolute; left: 50%; top: 50%; width: 100%; height: 100%;
+    transform: translate(-50%, -50%);
+}
+#session-statistics .statistics-card-thumbnail.landscape[data-art-orientation="portrait"] img {
+    width: calc(100% * 127 / 176); height: calc(100% * 176 / 127);
+    transform: translate(-50%, -50%) rotate(90deg);
+}
