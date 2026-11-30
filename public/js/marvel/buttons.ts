@@ -5,6 +5,7 @@ import { Game } from './game.js'
 import { Cards } from './cards.js'
 import { UI } from './ui.js'
 import { MobileCardFocus } from './mobile-card-focus.js'
+import { DiagnosticReport } from './diagnostic-report.js'
 import { HistoryLog } from './history.js'
 import { SelectStep } from './select.js'
 import { Effect } from './effect.js'
@@ -195,6 +196,7 @@ export class Button{
             ajax.onreadystatechange = function () {
                 if (this.readyState == 4) {
                     Button.is_posting = false
+                    DiagnosticReport.record('post-http',this.status)
                     if( this.status == 200 ) {
                         SelectStep.setBegin()
                         console.log('post', selected_data_text)
@@ -210,6 +212,7 @@ export class Button{
             console.log(text)
             ajax.open("POST", text, true);
             ajax.setRequestHeader("Content-type", "application/x-www-form-urlencoded");
+            DiagnosticReport.record('post-choice',{player:bind_player_id,choice:selected_data_text})
             ajax.send(selected_data_text);
         }
     }

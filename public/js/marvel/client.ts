@@ -17,6 +17,7 @@ import { MouseSync } from './mouse.js'
 import { FullSearchPresentation } from './full_search_presentation.js'
 import { MobileForecast } from './mobile-forecast.js'
 import { MobileCardFocus } from './mobile-card-focus.js'
+import { DiagnosticReport } from './diagnostic-report.js'
 import { askSummary } from './mobile-prompt.js'
 
 function showRes() {
@@ -61,6 +62,7 @@ export class Client {
             };
     
             WebSocketHandler.ws.onopen = () => {
+                DiagnosticReport.record('ws-open')
                 UI.onConnected()
                 WebSocketHandler.ws?.send(ClientPreferences.connectionSettings())
                 Client.doSyncGame();
@@ -72,6 +74,7 @@ export class Client {
             };
     
             WebSocketHandler.ws.onclose = () => {
+                DiagnosticReport.record('ws-close')
                 WebSocketHandler.ws = null;
                 UI.onLostConnect();
             };
@@ -256,6 +259,7 @@ export class Client {
 
         UI.setDebugMessage('debug', data.debug_message)
 
+        DiagnosticReport.record('sync',{render:data.render_id,step:data.current_step_id,asking:data.ask_players})
         Game.asking_players = data.ask_players
         MobileCardFocus.syncAskingPlayers(data.ask_players, UI.last_game_id != data.game_id || data.render_id == -1)
         Replay.setWatching(data.is_replay === true)
@@ -408,11 +412,13 @@ export class Client {
         UI.selectCountClear()
 
         const response = await fetch(`get_world?p=0`);
+        DiagnosticReport.record('get-world-http',response.status)
         if (!response.ok) {
             throw new Error('Network response was not ok: ' + response.statusText);
         }
         const data = await response.json();
 
+        DiagnosticReport.recordWorld(data)
         Game.world_descriptor = new WorldDescriptor(data)
         MobileForecast.update(Game.world_descriptor)
         console.log("world_state render_id:", Game.world_descriptor.render_id)
@@ -636,6 +642,7 @@ export class Client {
                     return
                 }
                 // console.log(this.responseText)
+                DiagnosticReport.recordAsk(JSON.parse(this.responseText))
                 Effect.response_json_ask = new AskOptionPayload(JSON.parse(this.responseText))
                 if( Effect.response_json_ask.options.length > 0 )
                 {
@@ -692,6 +699,7 @@ export class Client {
             // TODO: FIX when has multiple asking player
             Setting.player_id = Game.asking_players[0]
         }
+        ajax.addEventListener('loadend',()=>DiagnosticReport.record('get-ask-http',ajax.status));
         ajax.open("GET", `get_ask?p=${Setting.getPlayerIds()}`, true);
         ajax.send();
     }

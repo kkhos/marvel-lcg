@@ -59,6 +59,7 @@ import { Button } from './buttons.js';
 import { Music } from './music.js';
 import { SwipeDetector } from './window.js';
 import { TouchControls } from './touch-controls.js';
+import { DiagnosticReport } from './diagnostic-report.js';
 import { Client } from './client.js';
 
 import { Scene } from './scene.js';
@@ -67,6 +68,7 @@ import { AutoActivate } from './auto_activate.js';
 import { ErrorDialog } from './error_dialog.js';
 import { Message } from './message.js';
 import { FullSearchPresentation } from './full_search_presentation.js';
+DiagnosticReport.init()
 Scene.init()
 MoveCard.refreshCardSize()
 

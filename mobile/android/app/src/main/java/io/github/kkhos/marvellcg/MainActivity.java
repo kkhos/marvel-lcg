@@ -50,6 +50,10 @@ public class MainActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private WebView web;
     private static final int KO_PACK_PICKER = 6104;
+    private static final int DIAGNOSTIC_SAVE = 6105;
+    private String diagnosticCheckpoint = "{}";
+    private String pendingDiagnostic;
+    private boolean diagnosticPickerOpen;
     private ValueCallback<Uri[]> koPackFileCallback;
     private TextView status;
     private Button start;
@@ -77,6 +81,7 @@ public class MainActivity extends Activity {
         web.getSettings().setAllowFileAccess(false);
         // The single-file chooser is restricted to the local artwork page.
         web.getSettings().setAllowContentAccess(true);
+        web.addJavascriptInterface(new DiagnosticBridge(), "MarvelDiagnostics");
         web.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 Uri page = Uri.parse(view.getUrl() == null ? "" : view.getUrl());
@@ -420,8 +425,79 @@ public class MainActivity extends Activity {
         return root;
     }
 
+    private boolean isLocalGame() {
+        Uri u = Uri.parse(web.getUrl() == null ? "" : web.getUrl());
+        return "http".equals(u.getScheme()) && "127.0.0.1".equals(u.getHost()) && u.getPort() == 2345;
+    }
+
+    private class DiagnosticBridge {
+        @android.webkit.JavascriptInterface public void checkpoint(String json) {
+            if (json == null || json.length() > 2500000) return;
+            runOnUiThread(() -> { if (!isDestroyed() && isLocalGame()) diagnosticCheckpoint = json; });
+        }
+        @android.webkit.JavascriptInterface public void save(String json) {
+            if (json == null || json.length() > 8000000) return;
+            runOnUiThread(() -> { if (!isDestroyed() && isLocalGame()) chooseDiagnosticFile(json, false); });
+        }
+    }
+
+    private void chooseDiagnosticFile(String json, boolean fallback) {
+        if (diagnosticPickerOpen) return;
+        try {
+            org.json.JSONObject report = new org.json.JSONObject(json);
+            report.put("native", new org.json.JSONObject()
+                .put("version_name", BuildConfig.VERSION_NAME).put("version_code", BuildConfig.VERSION_CODE)
+                .put("bundle_revision", BuildConfig.BUNDLE_REVISION).put("android_sdk", Build.VERSION.SDK_INT)
+                .put("device_model", Build.MODEL).put("fallback_checkpoint", fallback)
+                .put("startup_diagnostic", shownDiagnostic.isEmpty() ? diagnostic : shownDiagnostic));
+            pendingDiagnostic = report.toString(2);
+            Intent picker = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            picker.addCategory(Intent.CATEGORY_OPENABLE);
+            picker.setType("application/json");
+            picker.putExtra(Intent.EXTRA_TITLE, "marvel-bug-report-" + new java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.ROOT).format(new java.util.Date()) + ".json");
+            diagnosticPickerOpen = true;
+            startActivityForResult(picker, DIAGNOSTIC_SAVE);
+        } catch (Exception e) {
+            diagnosticPickerOpen = false; pendingDiagnostic = null;
+            android.widget.Toast.makeText(this, "진단 파일 저장 실패", android.widget.Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void nativeDiagnosticMenu() {
+        new AlertDialog.Builder(this).setTitle("진단 파일 내보내기")
+            .setMessage("화면이 응답하지 않아도 마지막으로 수집된 게임 상태와 오류를 저장합니다. 최신 리플레이는 포함되지 않을 수 있습니다.")
+            .setNegativeButton("취소", null)
+            .setPositiveButton("파일 저장", (d,w) -> chooseDiagnosticFile(diagnosticCheckpoint, true)).show();
+    }
+
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == DIAGNOSTIC_SAVE) {
+            String json = pendingDiagnostic;
+            pendingDiagnostic = null; diagnosticPickerOpen = false;
+            Uri dest = data == null ? null : data.getData();
+            if (resultCode == RESULT_OK && dest != null && json != null) {
+                try (OutputStream out = getContentResolver().openOutputStream(dest, "wt")) {
+                    if (out == null) throw new IOException("Cannot open diagnostic file");
+                    out.write(json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                } catch (Exception e) {
+                    android.widget.Toast.makeText(this,"진단 파일 저장 실패",android.widget.Toast.LENGTH_LONG).show();
+                    return;
+                }
+                new AlertDialog.Builder(this).setTitle("진단 파일 저장 완료")
+                    .setNegativeButton("닫기",null)
+                    .setPositiveButton("공유",(d,w)-> {
+                        Intent share = new Intent(Intent.ACTION_SEND);
+                        share.setType("application/json");
+                        share.putExtra(Intent.EXTRA_STREAM,dest);
+                        share.setClipData(android.content.ClipData.newUri(getContentResolver(),"진단 파일",dest));
+                        share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        try { startActivity(Intent.createChooser(share,"진단 파일 공유")); }
+                        catch (RuntimeException ex) { android.widget.Toast.makeText(this,"저장한 파일을 직접 첨부하세요.",android.widget.Toast.LENGTH_LONG).show(); }
+                    }).show();
+            }
+            return;
+        }
         if (requestCode == KO_PACK_PICKER && koPackFileCallback != null) {
             ValueCallback<Uri[]> callback = koPackFileCallback;
             koPackFileCallback = null;
@@ -438,11 +514,16 @@ public class MainActivity extends Activity {
         if (web.getVisibility() != View.VISIBLE || splash.getVisibility() == View.VISIBLE) {
             new AlertDialog.Builder(this).setTitle("게임을 종료할까요?")
                     .setNegativeButton("취소", null)
+                    .setNeutralButton("진단 파일", (d,w) -> nativeDiagnosticMenu())
                     .setPositiveButton("종료", (d, w) -> exitApp()).show();
             return;
         }
+        final java.util.concurrent.atomic.AtomicBoolean answered = new java.util.concurrent.atomic.AtomicBoolean(false);
+        handler.postDelayed(() -> {
+            if (!isDestroyed() && answered.compareAndSet(false,true)) nativeDiagnosticMenu();
+        }, 1200);
         web.evaluateJavascript("!!((window.MarvelDeckTouch && window.MarvelDeckTouch.back && window.MarvelDeckTouch.back()) || (window.MarvelSetup && window.MarvelSetup.back()) || (window.MarvelTouch && window.MarvelTouch.back()))", result -> {
-            if (isDestroyed() || "true".equals(result)) return;
+            if (!answered.compareAndSet(false,true) || isDestroyed() || "true".equals(result)) return;
             String current = web.getUrl();
             Uri uri = current == null ? Uri.EMPTY : Uri.parse(current);
             String path = uri.getPath();
@@ -453,6 +534,7 @@ public class MainActivity extends Activity {
                 new AlertDialog.Builder(this).setTitle("게임 화면에서 나갈까요?")
                         .setMessage("차례 종료나 되돌리기는 실행되지 않습니다. 필요하면 먼저 게임을 저장하세요.")
                         .setNegativeButton("계속 플레이", null)
+                        .setNeutralButton("진단 파일", (d,w) -> nativeDiagnosticMenu())
                         .setPositiveButton("나가기", (d, w) -> web.loadUrl(loadedUrl)).show();
             } else if (web.canGoBack()) {
                 web.goBack();

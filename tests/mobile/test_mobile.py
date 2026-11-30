@@ -1547,6 +1547,29 @@ class MobileRegression(unittest.TestCase):
         self.assertLess(portrait['width'],portrait['height'])
         self.assertEqual(self.errors, [])
 
+    def test_mobile_diagnostic_export(self):
+        self.start_game()
+        self.page.locator("#right-side-bar-handle").tap()
+        self.page.locator("#mobile-export-diagnostics").tap()
+        dialog=self.page.locator("#mobile-diagnostic-dialog")
+        expect(dialog).to_be_visible()
+        result=self.page.evaluate("""async () => {
+            const url=performance.getEntriesByType('resource').find(e=>new URL(e.name).pathname==='/public/js/marvel/diagnostic-report.js').name;
+            const {DiagnosticReport:D}=await import(url);
+            for(let i=0;i<220;i++)D.record('test',i);
+            D.error('test-error','diagnostic');
+            const report=await D.collect('터치 먹통',false);
+            return {schema:report.schema,note:report.note,events:report.events.length,
+                last:report.events.at(-1).kind,errors:report.errors.some(e=>e.kind==='test-error'),
+                state:!!report.state,world:!!report.last_world,omitted:report.replay_omitted};
+        }""")
+        self.assertEqual(result,{"schema":1,"note":"터치 먹통","events":200,"last":"test-error",
+            "errors":True,"state":True,"world":True,"omitted":True})
+        self.page.evaluate("window.MarvelTouch.back()")
+        expect(dialog).to_be_hidden()
+        expect(self.page.locator("#mobile-settings-dialog")).to_be_visible()
+        self.assertEqual(self.errors, [])
+
     def test_mobile_game_over_layout(self):
         self.start_game()
         # Render a deterministic result without ending the actual server game.

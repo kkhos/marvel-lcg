@@ -2,6 +2,7 @@ import { koCard, koCardSource } from './ko-cards.js';
 import { koStatusCard, koGeneratedCard } from './ko-status.js';
 import { koTraitLabel } from './ko-traits.js';
 import { MobileCardFocus } from './mobile-card-focus.js';
+import { DiagnosticReport } from './diagnostic-report.js';
 import { Cards } from './cards.js';
 import { ClassName } from './class_name.js';
 import { Effect } from './effect.js';
@@ -354,6 +355,7 @@ export class TouchControls {
             sidebar.classList.add('mobile-settings-controls');
             document.body.append(sidebarHandle, settings);
             settings.append(header, sidebar);
+            sidebar.prepend(DiagnosticReport.button());
             sidebar.append(MobileCardFocus.toggleButton());
             sidebarHandle.setAttribute('role', 'button');
             sidebarHandle.setAttribute('tabindex', '0');
@@ -393,7 +395,7 @@ export class TouchControls {
             // Do not dismiss the underlying mandatory choice or change its step.
             const addSettingsEntries = () => {
                 for (const modal of document.querySelectorAll<HTMLDialogElement>('dialog[open]')) {
-                    if (modal === settings || modal.querySelector('.mobile-modal-settings')) continue;
+                    if (modal === settings || modal.id === 'mobile-diagnostic-dialog' || modal.querySelector('.mobile-modal-settings')) continue;
                     const button = document.createElement('button');
                     button.type = 'button';
                     button.className = 'mobile-modal-settings';
@@ -444,6 +446,8 @@ export class TouchControls {
                 // Settings/its child dialogs are above the ability popup.
                 // Back must never accidentally cancel the underlying choice.
                 if(dictionary.dialog.open && !settings.open){dictionary.dialog.close();return true;}
+                const diagnostics = document.querySelector<HTMLDialogElement>('#mobile-diagnostic-dialog[open]');
+                if (diagnostics) { diagnostics.close(); return true; }
                 if (settings.open) {
                     if (dictionary.dialog.open && dictionary.dialog.contains(document.activeElement)) dictionary.dialog.close();
                     else settings.close();

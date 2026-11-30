@@ -1,3 +1,4 @@
+import { DiagnosticReport } from './diagnostic-report.js';
 import { Setting } from "./settings.js";
 import { Command } from "./command.js";
 
@@ -79,6 +80,7 @@ export class ErrorDialog {
         } else {
             ErrorDialog.error_occurred_body_tip.innerHTML = ""
         }
+        DiagnosticReport.error('engine-error',text)
         ErrorDialog.last_error_text = text
         ErrorDialog.error_occurred_div.classList.remove('hide');
         ErrorDialog.error_occurred_body_div!.innerHTML = text;
