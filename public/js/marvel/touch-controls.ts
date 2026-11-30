@@ -360,7 +360,7 @@ export class TouchControls {
             sidebarHandle.setAttribute('aria-expanded', 'false');
             sidebarHandle.setAttribute('aria-controls', settings.id);
             const openSettings = () => {
-                if (dialog.open || settings.open) return;
+                if (settings.open) return;
                 if (gesture) { suppress(gesture.card); stop(); }
                 // Clear only desktop hover state, not the game selection.
                 HoverCard.set(null);
@@ -388,9 +388,34 @@ export class TouchControls {
                     }
                 }
             });
+            // A modal makes every element outside itself inert. Give each
+            // in-game modal its own entry point to the SAME settings dialog.
+            // Do not dismiss the underlying mandatory choice or change its step.
+            const addSettingsEntries = () => {
+                for (const modal of document.querySelectorAll<HTMLDialogElement>('dialog[open]')) {
+                    if (modal === settings || modal.querySelector('.mobile-modal-settings')) continue;
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.className = 'mobile-modal-settings';
+                    button.textContent = '설정';
+                    button.setAttribute('aria-controls', settings.id);
+                    button.addEventListener('click', e => {
+                        e.preventDefault(); e.stopPropagation(); openSettings();
+                    });
+                    const controls = modal.querySelector('.touch-buttons,.mobile-history-header,.touch-pile-header,:scope > header');
+                    if (controls) controls.append(button);
+                    else modal.append(button);
+                }
+            };
+            new MutationObserver(records => {
+                if (records.some(r => r.target instanceof HTMLDialogElement)) addSettingsEntries();
+            }).observe(document.body, {subtree:true, attributes:true, attributeFilter:['open']});
+            addSettingsEntries();
             settings.addEventListener('close', () => {
                 sidebarHandle.setAttribute('aria-expanded', 'false');
-                if (!HistoryLog.isOpen()) sidebarHandle.focus({ preventScroll: true });
+                const underlying = Array.from(document.querySelectorAll<HTMLDialogElement>('dialog[open]')).pop();
+                if (underlying) underlying.querySelector<HTMLElement>('.mobile-modal-settings')?.focus({preventScroll:true});
+                else sidebarHandle.focus({ preventScroll: true });
             });
             // History is a separate existing game overlay; reveal it after the
             // user explicitly opens it, rather than leaving it behind settings.
@@ -416,20 +441,27 @@ export class TouchControls {
         (window as unknown as { MarvelTouch: { back: () => boolean } }).MarvelTouch = {
             back: () => {
                 // The visible DOM dialog is the source of truth for native back.
-                const ability = document.querySelector<HTMLDialogElement>('#mobile-ability-choice-dialog[open]');
-                if (ability) {
-                    ability.dispatchEvent(new Event('mobile-ability-back'));
+                // Settings/its child dialogs are above the ability popup.
+                // Back must never accidentally cancel the underlying choice.
+                if(dictionary.dialog.open && !settings.open){dictionary.dialog.close();return true;}
+                if (settings.open) {
+                    if (dictionary.dialog.open && dictionary.dialog.contains(document.activeElement)) dictionary.dialog.close();
+                    else settings.close();
                     return true;
                 }
                 if(dictionary.dialog.open){dictionary.dialog.close();return true;}
                 if (HistoryLog.isOpen()) { HistoryLog.close(); return true; }
-                if (settings.open) { settings.close(); return true; }
                 if (dialog.open) { dialog.close(); return true; }
                 if (pile.open) { pile.close(); return true; }
                 const prompt=document.getElementById('mobile-prompt-dialog') as HTMLDialogElement|null;
                 if(prompt?.open){prompt.close();return true;}
                 const forecast=document.getElementById('mobile-forecast-dialog') as HTMLDialogElement|null;
                 if(forecast?.open){forecast.close();return true;}
+                const ability = document.querySelector<HTMLDialogElement>('#mobile-ability-choice-dialog[open]');
+                if (ability) {
+                    ability.dispatchEvent(new Event('mobile-ability-back'));
+                    return true;
+                }
                 const result = document.querySelector('#game-over-box-container');
                 if (result?.querySelector('#game-over-box.active') && !result.classList.contains('minimize')) {
                     result.classList.add('minimize'); return true;

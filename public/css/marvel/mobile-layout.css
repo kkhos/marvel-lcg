@@ -477,7 +477,10 @@ body.mobile-layout #game-over-box-container.minimize #game-over-box {
 body.mobile-layout #game-over-box-container.minimize #game-over-message { display: none; }
 body.mobile-layout #game-over-box-container.minimize #game-over-close::after { content: " 결과 보기"; }
 body.mobile-layout:has(#game-over-box-container:not(.minimize) #game-over-box.active) > #right-side-bar-handle {
-    visibility: hidden;
+    visibility: visible; z-index: 10002;
+}
+body.mobile-layout:has(#game-over-box-container:not(.minimize) #game-over-box.active) #game-over-buttons {
+    padding-right: 64px;
 }
 @media (max-height: 340px) {
     body.mobile-layout #game-over-box { inset: 5px; padding: 7px 10px; }
@@ -862,3 +865,17 @@ body.mobile-layout #touch-drop-zone[hidden], body.mobile-layout #touch-drag-ghos
 }
 body.mobile-layout #option-buttons.mac-popup-active { pointer-events: none; }
 #mobile-ability-choice-dialog .mac-fallback { min-height: 30px; padding: 4px; font-size: 11px; color: #bdd3c6; background: transparent; }
+
+/* An open native dialog blocks the board handle, so keep a local settings
+   entry visible in its header/footer. All entries open the one settings panel. */
+body.mobile-layout dialog .mobile-modal-settings {
+    flex: 0 0 auto; align-self: flex-end; box-sizing: border-box;
+    min-width: 60px; width: auto; min-height: 34px;
+    padding: 4px 10px; margin: 0; border: 1px solid #759b85; border-radius: 7px;
+    background: #273e34; color: white; font: 750 13px/1.25 system-ui,sans-serif;
+    white-space: nowrap; touch-action: manipulation;
+}
+body.mobile-layout #mobile-ability-choice-dialog > .mobile-modal-settings {
+    align-self: flex-end; width: auto;
+}
+body.mobile-layout:has(#replay-end-dialog) > #right-side-bar-handle { z-index: 10002; }

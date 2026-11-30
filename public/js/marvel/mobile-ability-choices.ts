@@ -61,6 +61,9 @@ export class MobileAbilityChoices {
         dialog.addEventListener('mobile-ability-back', () => this.requestCancel());
         window.addEventListener('keydown', e => {
             if (!dialog.open || e.key !== 'Escape') return;
+            // An open settings/help dialog above this choice owns Escape.
+            const focusedModal = document.activeElement?.closest('dialog[open]');
+            if (focusedModal && focusedModal !== dialog) return;
             e.preventDefault();
             e.stopImmediatePropagation();
             this.requestCancel();
