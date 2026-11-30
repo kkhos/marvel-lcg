@@ -7,11 +7,64 @@ export class Scene {
     static scale: number = 0
     // Keep logical board coordinates constant throughout a game session.
     static mobileBoardWidth = 0
+    static mobilePerspective = 6000;
+    static mobileTilt = 12;
+    static mobileInset = 0.96;
+
+    static get mobile3d() {
+        return document.body.classList.contains('mobile-layout') && Setting.scene_3d;
+    }
+
+    static applyMobile3d() {
+        if (!document.body.classList.contains('mobile-layout')) return;
+        const scene = document.getElementById('scene')!;
+        document.body.classList.toggle('mobile-scene-3d', this.mobile3d);
+        scene.style.transformOrigin = this.mobile3d ? '50% 50%' : '';
+        scene.style.transform = this.mobile3d
+            ? `perspective(${this.mobilePerspective}px) rotateX(${this.mobileTilt}deg) scale(${this.mobileInset})` : '';
+    }
+
+    static setMobile3d(enabled: boolean) {
+        if (!document.body.classList.contains('mobile-layout')) return;
+        Setting.scene_3d = enabled;
+        this.applyMobile3d();
+        try {
+            const config = JSON.parse(localStorage.getItem('form_cache_data') || '{}');
+            config.scene_3d = enabled;
+            localStorage.setItem('form_cache_data', JSON.stringify(config));
+        } catch {}
+        // Keep a reload/resume consistent with the current toggle.
+        try {
+            const url = new URL(location.href);
+            url.searchParams.delete('3d');
+            url.searchParams.delete('3d_scene');
+            if (enabled) url.searchParams.set('3d_scene','');
+            history.replaceState(history.state, '', url);
+        } catch {}
+        HoverCard.set(null);
+        HoverCard.updateRect();
+    }
+
+    static mobile3dButton() {
+        const button = document.createElement('button');
+        button.type = 'button'; button.id = 'mobile-scene-3d-toggle'; button.className = 'button';
+        const update = () => {
+            button.textContent = '3D 테이블 (실험적): ' + (this.mobile3d ? '켜기' : '끄기');
+            button.setAttribute('aria-pressed', String(this.mobile3d));
+        };
+        button.onclick = () => { this.setMobile3d(!this.mobile3d); update(); };
+        update();
+        return button;
+    }
 
     static init() {
         const mobile = /Android|iPhone|iPad/i.test(navigator.userAgent) || matchMedia('(pointer: coarse)').matches;
         document.body.classList.toggle('mobile-layout', mobile);
         if (mobile) {
+            if (!Setting.scene_3d) {
+                try { Setting.scene_3d = JSON.parse(localStorage.getItem('form_cache_data') || '{}').scene_3d === true; } catch {}
+            }
+            this.applyMobile3d();
             // Keep the existing game controls and handlers, but separate their
             // layout from the camera so prompts cannot cover selectable cards.
             const rail = document.createElement('aside');
@@ -53,15 +106,34 @@ export class Scene {
         }
 
         // import { HoverCard } from "./hover.js";
-        if( Setting.scene_3d ) {
-            Lib.loader.loadCSS("./css./marvel./scene-3d.css")
+        if( Setting.scene_3d && !mobile ) {
+            Lib.loader.loadCSS("/public/css/marvel/scene-3d.css")
             document.body.classList.add('scene-3d')
         }
     }
 }
 
+// In the mobile 3D mode the scene is a single projected plane. Keep the
+// camera itself untransformed except for its original viewport scale.
+// Project/invert around the same center as CSS; never use the rotated
+// bounding rectangle as the logical scene origin.
+function mobilePlane() {
+    const scene = document.getElementById('scene')!;
+    const camera = document.getElementById('camera')!.getBoundingClientRect();
+    const a = Scene.mobileTilt * Math.PI / 180;
+    return {camera, cx:scene.offsetWidth/2, cy:scene.offsetHeight/2,
+        s:Scene.mobileInset, c:Math.cos(a), k:Math.sin(a)/Scene.mobilePerspective};
+}
+
 // Function to convert scene position to window position
 export function convertScenePosToWindowPos(sceneX: number, sceneY: number) {
+    if (Scene.mobile3d) {
+        const p = mobilePlane();
+        const x = (sceneX-p.cx)*p.s, y = (sceneY-p.cy)*p.s;
+        const w = 1-y*p.k;
+        return {x:p.camera.left+Scene.scale*(p.cx+x/w),
+            y:p.camera.top+Scene.scale*(p.cy+y*p.c/w)};
+    }
     const scene = document.getElementById('scene')!;
     const rect = scene.getBoundingClientRect(); // Get the bounding rectangle of the scene
 
@@ -77,6 +149,13 @@ export function convertScenePosToWindowPos(sceneX: number, sceneY: number) {
 
 // Function to get mouse position relative to the scene
 export function getMousePositionInScene(windowX: number, windowY: number) {
+    if (Scene.mobile3d) {
+        const p = mobilePlane();
+        const x = (windowX-p.camera.left)/Scene.scale-p.cx;
+        const y = (windowY-p.camera.top)/Scene.scale-p.cy;
+        const logicalY = y/(p.c+y*p.k);
+        return {x:p.cx+x*(1-logicalY*p.k)/p.s, y:p.cy+logicalY/p.s};
+    }
     const scene = document.getElementById('scene')!;
     const rect = scene.getBoundingClientRect(); // Get the bounding rectangle of the scene
 
@@ -149,7 +228,8 @@ export function adjustSceneScale() {
 
     // Apply the scale transformation only for a genuine layout change.
     camera.style.transform = `scale(${Scene.scale})`;
-    if( Setting.scene_3d ) {
+    if (mobile) Scene.applyMobile3d();
+    else if( Setting.scene_3d ) {
         document.getElementById('scene')!.style.transform = `scale(1) rotateX(20deg)`;
     }
     camera.style.display = "unset";

@@ -1725,6 +1725,54 @@ class MobileRegression(unittest.TestCase):
         self.assertTrue(self.page.url.split('?')[0].endswith('/main'))
         self.assertEqual(self.errors, [])
 
+    def test_mobile_3d_table_toggle_and_projection(self):
+        self.start_game()
+        self.wait_hand_images()
+        settings=self.page.locator("#mobile-settings-dialog")
+        self.page.locator("#right-side-bar-handle").tap()
+        toggle=settings.locator("#mobile-scene-3d-toggle")
+        expect(toggle).to_have_attribute("aria-pressed","false")
+        toggle.tap()
+        expect(toggle).to_have_attribute("aria-pressed","true")
+        settings.get_by_role("button",name="닫기 ×").tap()
+        self.assertTrue(self.page.locator("body").evaluate("el=>el.classList.contains('mobile-scene-3d')"))
+        result=self.page.evaluate("""async () => {
+            const url=performance.getEntriesByType('resource').find(e=>new URL(e.name).pathname==='/public/js/marvel/scene.js').name;
+            const {convertScenePosToWindowPos:forward,getMousePositionInScene:inverse}=await import(url);
+            const scene=document.getElementById('scene');
+            const w=scene.offsetWidth,h=scene.offsetHeight;
+            const results=[];
+            for(const [x,y] of [[w*.2,h*.2],[w*.5,h*.5],[w*.8,h*.8]]) {
+                const mark=document.createElement('div');
+                mark.style.cssText='position:absolute;pointer-events:none;width:0;height:0;left:'+x+'px;top:'+y+'px';
+                scene.append(mark);
+                const real=mark.getBoundingClientRect(),p=forward(x,y),q=inverse(p.x,p.y);
+                results.push({screen:Math.hypot(real.left-p.x,real.top-p.y),roundtrip:Math.hypot(q.x-x,q.y-y)});
+                mark.remove();
+            }
+            const hand=[...document.querySelectorAll('#player-all-hand-cards .card:not(.hide)')];
+            const hit=hand.some(c=>{
+                const r=c.getBoundingClientRect();
+                return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('.card')===c;
+            });
+            return {results,hit,transform:getComputedStyle(scene).transform,
+                desktop:document.body.classList.contains('scene-3d')};
+        }""")
+        for p in result["results"]:
+            self.assertLess(p["screen"],2)
+            self.assertLess(p["roundtrip"],.01)
+        self.assertTrue(result["hit"])
+        self.assertIn("matrix3d",result["transform"])
+        self.assertFalse(result["desktop"])
+        self.bounds(self.page.locator("#right-side-bar-handle"))
+        self.page.locator("#right-side-bar-handle").tap()
+        toggle.tap()
+        expect(toggle).to_have_attribute("aria-pressed","false")
+        settings.get_by_role("button",name="닫기 ×").tap()
+        self.assertEqual(self.page.locator("#scene").evaluate("el=>getComputedStyle(el).transform"),"none")
+        self.assertFalse(self.page.locator("body").evaluate("el=>el.classList.contains('mobile-scene-3d')"))
+        self.assertEqual(self.errors, [])
+
     def test_gameplay_settings_and_mulligan(self):
         self.start_game()
         self.wait_hand_images()
