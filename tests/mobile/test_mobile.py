@@ -1439,6 +1439,46 @@ class MobileRegression(unittest.TestCase):
         expect(self.page.locator(".ml-scenario-mode")).to_have_text("전문가 모드")
         self.assertEqual(self.errors, [])
 
+    def test_landscape_setup_quick_and_advanced_settings(self):
+        self.open_setup()
+        self.page.locator(".ml-footer .ml-primary").tap()
+        hero=self.page.locator(".ml-grid button.ml-tile:not([disabled])").filter(has_text=re.compile("Captain America",re.I)).first
+        expect(hero).to_be_visible(timeout=90000)
+        hero.tap()
+        self.page.get_by_role("button",name="플레이어 1에 추가",exact=True).tap()
+        self.page.locator(".ml-footer .ml-primary").tap()
+        expect(self.page.locator(".ml-steps")).to_have_text("3 / 3")
+        expect(self.page.locator("#ml-heroic-value")).to_have_text("끔")
+        self.page.locator("#ml-heroic-plus").tap()
+        expect(self.page.locator("#mode_heroic_slider")).to_have_value("1")
+        expect(self.page.locator("#ml-heroic-value")).to_have_text("+1")
+        self.page.locator("#ml-heroic-minus").tap()
+        expect(self.page.locator("#mode_heroic_slider")).to_have_value("0")
+        self.page.locator("#ml-skirmish-toggle").tap()
+        expect(self.page.locator("#mode_skirmish")).to_be_checked()
+        self.page.locator("#ml-skirmish-toggle").tap()
+        expect(self.page.locator("#mode_skirmish")).not_to_be_checked()
+        self.page.locator("#ml-difficulty-expert").tap()
+        expect(self.page.locator("#ml-difficulty-expert")).to_have_attribute("aria-pressed","true")
+        expect(self.page.locator(".ml-versus-team .ml-tile").last).to_contain_text("전문가 모드")
+        self.page.locator("#ml-difficulty-normal").tap()
+        expect(self.page.locator("#ml-difficulty-normal")).to_have_attribute("aria-pressed","true")
+        for width,height in [(915,412),(740,360)]:
+            self.page.set_viewport_size({"width":width,"height":height})
+            for selector in ["#ml-heroic-plus","#ml-skirmish-toggle","#ml-open-advanced",".ml-footer .ml-primary"]:
+                self.bounds(self.page.locator(selector))
+            self.page.locator("#ml-open-advanced").tap()
+            dialog=self.page.locator("#ml-advanced-dialog")
+            expect(dialog).to_be_visible()
+            self.page.locator("#seed_div").fill("42")
+            for category,selector in [("규칙","#v18_timing"),("화면·알림","#statistics_notification"),("개발","#hide_bug_report")]:
+                dialog.locator("nav").get_by_role("button",name=category,exact=True).tap()
+                expect(self.page.locator(selector)).to_be_visible()
+            self.assertTrue(self.page.evaluate("window.MarvelSetup.back()"))
+            expect(dialog).to_be_hidden()
+            expect(self.page.locator(".ml-steps")).to_have_text("3 / 3")
+        self.assertEqual(self.errors, [])
+
     def test_card_browser_touch_preview(self):
         self.goto("/cards")
         card = self.page.locator(".image-div[data-card-id]:not(.not-implemented):visible").first
@@ -1469,7 +1509,9 @@ class MobileRegression(unittest.TestCase):
         expect(self.page.locator(".ml-versus .ml-vs")).to_have_text("VS")
         expect(self.page.locator(".ml-versus-team .ml-tile")).to_have_count(2)
         # Same seed for repeatable hand and screenshots.
+        self.page.locator("#ml-open-advanced").tap()
         self.page.locator("#seed_div").fill("42")
+        self.page.locator("#ml-advanced-dialog").get_by_role("button",name="닫기 ×").tap()
         self.page.locator(".ml-footer .ml-primary").tap()
         self.page.wait_for_function("""() => window.Game?.world_descriptor &&
             window.Game.asking_players.length > 0 &&

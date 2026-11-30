@@ -89,3 +89,54 @@ body.ml-mobile{width:100%;height:100dvh;overflow:hidden}
 .ml-shell .ml-big.ml-legacy-sideways {
     transform:rotate(90deg); height:clamp(90px,27dvh,150px);
 }
+
+/* Landscape-first preparation: hero matchup left, essential controls right.
+   All advanced controls keep their original IDs and handlers. */
+.ml-shell .ml-final-panel{grid-template-columns:minmax(0,1.4fr) minmax(230px,1fr)}
+.ml-shell .ml-quick-panel{text-align:left;display:flex;flex-direction:column;gap:6px}
+.ml-shell .ml-quick-panel h2{margin:2px 4px;font-size:17px}
+.ml-quick-controls{display:flex;flex-direction:column;gap:6px;min-height:0}
+.ml-quick-group{padding:7px 9px;border:1px solid #426651;border-radius:8px;background:#172d23}
+.ml-quick-group strong{font-size:13px}
+.ml-difficulty-row{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:5px 0 2px}
+.ml-quick-row{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.ml-shell .ml-quick-controls button{min-height:34px;padding:4px 9px;font-size:13px}
+.ml-stepper{display:flex;align-items:center;gap:4px}
+.ml-stepper button{min-width:36px}
+.ml-heroic-value{min-width:34px;text-align:center;font-size:14px;color:#e8f1eb;font-weight:800}
+.ml-option-help{display:block;font:11px/1.35 system-ui,sans-serif;color:#b4cbbc;margin:4px 0 0;white-space:normal;overflow-wrap:anywhere}
+.ml-option-help.ml-warning{color:#f4d477}
+.ml-shell #ml-skirmish-toggle{min-width:76px}
+.ml-shell #ml-open-advanced{flex:none}
+.ml-shell #game-start[hidden]{display:none!important}
+.ml-advanced-dialog{position:fixed;inset:0;margin:auto;width:min(780px,calc(100vw - 24px));height:min(440px,calc(100dvh - 20px));max-width:calc(100vw - 24px);max-height:calc(100dvh - 20px);padding:8px 10px;box-sizing:border-box;border:1px solid #6b9a7c;border-radius:12px;color:#eef6f1;background:#172a23;font:14px/1.35 system-ui,sans-serif;overflow:hidden}
+.ml-advanced-dialog:not([open]){display:none!important}
+.ml-advanced-dialog[open]{display:flex;flex-direction:column;gap:6px}
+.ml-advanced-dialog::backdrop{background:#06100cbb}
+.ml-advanced-dialog [hidden],.ml-advanced-dialog .hide{display:none!important}
+.ml-advanced-header{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid #527b63;padding-bottom:6px;flex:none}
+.ml-advanced-header h2{font-size:17px;margin:0}
+.ml-advanced-body{display:grid;grid-template-columns:minmax(105px,25%) minmax(0,1fr);gap:8px;flex:1;min-height:0}
+.ml-advanced-nav{display:flex;flex-direction:column;gap:5px;overflow-y:auto;min-height:0}
+.ml-advanced-dialog button{background:#30493e;color:#eef6f1;border:1px solid #648c75;border-radius:7px;padding:5px 9px;min-height:34px;font:700 13px system-ui;touch-action:manipulation}
+.ml-advanced-nav button{text-align:left;flex:none}
+.ml-advanced-dialog .ml-active{background:#347d60;border-color:#a5e5c6}
+.ml-advanced-content{min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 5px 4px;background:#11231b;border-radius:8px}
+.ml-advanced-page{display:flex;flex-direction:column;gap:5px;padding:6px;min-width:0}
+.ml-advanced-option{padding:7px 6px;border-bottom:1px solid #426651;min-width:0}
+.ml-advanced-option>strong{display:block;margin-bottom:5px}
+.ml-advanced-dialog label{display:flex;align-items:center;gap:8px;min-height:32px;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.ml-advanced-dialog input[type=checkbox]{flex:none;display:inline-block;width:20px;height:20px;accent-color:#72d7a3}
+.ml-advanced-dialog input[type=text],.ml-advanced-dialog input[type=number],.ml-advanced-dialog select{min-width:0;max-width:100%;background:#0e2018;color:#eef6f1;border:1px solid #648c75;border-radius:5px;padding:5px;font:14px system-ui}
+.ml-advanced-dialog .ml-seed-row{display:flex;align-items:center;gap:6px}
+.ml-advanced-dialog .ml-seed-row input{flex:1}
+.ml-advanced-dialog details{min-width:0;border-color:#426651}
+.ml-advanced-dialog summary{cursor:pointer;font-weight:700}
+.ml-advanced-dialog .tooltip{display:none!important}
+.ml-advanced-dialog #rules label{display:grid;grid-template-columns:22px minmax(0,1fr);padding:5px 0;border-bottom:1px solid #344f40}
+.ml-advanced-dialog #rules label .ml-option-help{grid-column:2;margin:0}
+.ml-advanced-dialog #campaign_log_container td:nth-child(2){flex-wrap:wrap;min-width:0}
+.ml-advanced-dialog #campaign_log_container .campaign-random-control output{min-width:0;overflow-wrap:anywhere}
+.ml-advanced-dialog #clearCacheButton{position:static}
+@media(max-height:380px) and (orientation:landscape){.ml-quick-controls{gap:4px}.ml-quick-group{padding:4px 7px}.ml-shell .ml-quick-panel{gap:3px}.ml-shell .ml-quick-controls button{min-height:32px}.ml-option-help{font-size:10px}}
+@media(max-width:600px) and (orientation:portrait){.ml-shell .ml-final-panel{grid-template-columns:1fr}.ml-advanced-body{grid-template-columns:100px minmax(0,1fr)}}

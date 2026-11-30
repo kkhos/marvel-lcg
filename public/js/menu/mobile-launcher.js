@@ -110,7 +110,156 @@
   hleft.append(hsearch,tabs,status,grid);hright.append(himage,hname,hinfo,add,slots,hero);panels[1].append(hleft,hright);
   const hp=hero.querySelector('p');if(hp){hp.replaceChildren(document.createTextNode('사용자 덱: '),button('JSON 붙여넣기',()=>{const t=prompt('덱 JSON을 붙여넣으세요.');if(t)try{SetHero(JSON.parse(t),slot);refresh();}catch{alert('올바른 덱 JSON을 입력하세요.');}}));}
   const summary=el('div','ml-scroll'),finalCards=el('div','ml-versus'),finalInfo=el('p','ml-muted'),advanced=el('div','ml-scroll ml-detail');
-  summary.append(el('h2','','출격 준비'),finalCards,finalInfo);advanced.append(el('h2','','세부 설정'),game);panels[2].append(summary,advanced);
+  summary.append(el('h2','','출격 준비'),finalCards,finalInfo);
+  // The original controls are the only persisted / submitted values.
+  // Move them, never replace the IDs or their engine-facing handlers.
+  const heroic=q('#mode_heroic_slider'),skirmish=q('#mode_skirmish');
+  const controls=el('div','ml-quick-controls'),difficultyRow=el('div','ml-difficulty-row');
+  const difficultyHelp=el('p','ml-option-help');
+  let difficultyBusy=false;
+  function difficultyTarget(expert){
+    const current=q('#set-content button.click[data-scenario]');
+    if(!current||current.dataset.choiceType!=='combined'||!scenario)return null;
+    const wanted=current.value.replace(/_expert$/,'')+(expert?'_expert':'');
+    return [...document.querySelectorAll('#set-content button[data-scenario]')].find(b=>b.value===wanted&&!b.disabled&&b.dataset.choiceType==='combined')||null;
+  }
+  async function changeDifficulty(expert){
+    if(difficultyBusy||!scenario||!!scenario.expert===expert)return;
+    const target=difficultyTarget(expert);if(!target)return;
+    difficultyBusy=true;refreshQuick();next.disabled=true;
+    try{
+      const data=await getScenario(target.value);
+      if(!data||!!data.expert!==expert)throw Error('난이도 데이터 불일치');
+      // Use the complete preset: expert mode has its own villain stages and
+      // required encounter sets, not just an expert boolean.
+      SetScenario(data);
+      document.querySelectorAll('#set-content button.click').forEach(b=>b.classList.remove('click'));
+      target.classList.add('click');
+    }catch(e){difficultyHelp.textContent='난이도를 변경하지 못했습니다.';console.warn(e);}
+    finally{difficultyBusy=false;refresh();}
+  }
+  const normal=button('일반',()=>changeDifficulty(false)),expert=button('전문가',()=>changeDifficulty(true));
+  normal.id='ml-difficulty-normal';expert.id='ml-difficulty-expert';
+  difficultyRow.append(normal,expert);
+  const difficultyGroup=el('div','ml-quick-group');difficultyGroup.append(el('strong','','난이도'),difficultyRow,difficultyHelp);
+  const stepper=el('div','ml-stepper'),heroicValue=el('output','ml-heroic-value');
+  heroicValue.id='ml-heroic-value';
+  function changeHeroic(delta){
+    heroic.value=String(Math.max(0,Math.min(8,Number(heroic.value)+delta)));
+    heroic.dispatchEvent(new Event('input',{bubbles:true}));
+    heroic.dispatchEvent(new Event('change',{bubbles:true}));
+    refreshQuick();
+  }
+  const minus=button('−',()=>changeHeroic(-1)),plus=button('+',()=>changeHeroic(1));
+  minus.id='ml-heroic-minus';plus.id='ml-heroic-plus';
+  minus.setAttribute('aria-label','영웅 모드 단계 낮추기');plus.setAttribute('aria-label','영웅 모드 단계 높이기');
+  stepper.append(minus,heroicValue,plus);
+  const heroicRow=el('div','ml-quick-row');heroicRow.append(el('strong','','영웅 모드'),stepper);
+  const heroicHelp=el('p','ml-option-help');heroicHelp.id='ml-heroic-help';
+  const heroicGroup=el('div','ml-quick-group');heroicGroup.append(heroicRow,heroicHelp);
+  const shortButton=button('끔',()=>{skirmish.checked=!skirmish.checked;skirmish.dispatchEvent(new Event('change',{bubbles:true}));refreshQuick();});
+  shortButton.id='ml-skirmish-toggle';shortButton.setAttribute('aria-label','전초전 모드');
+  const shortRow=el('div','ml-quick-row');shortRow.append(el('strong','','전초전 모드'),shortButton);
+  const shortGroup=el('div','ml-quick-group');shortGroup.append(shortRow,el('p','ml-option-help','빌런 한 단계만 상대하는 짧은 게임'));
+  controls.append(difficultyGroup,heroicGroup,shortGroup);
+  advanced.classList.add('ml-quick-panel');
+  advanced.append(el('h2','','게임 설정'),controls);
+  panels[2].append(summary,advanced);
+  panels[2].classList.add('ml-final-panel');
+
+  const settingsDialog=el('dialog','ml-advanced-dialog');
+  settingsDialog.id='ml-advanced-dialog';settingsDialog.setAttribute('aria-label','고급 설정');
+  const settingsHeader=el('header','ml-advanced-header');
+  const closeAdvanced=button('닫기 ×',()=>settingsDialog.close());
+  settingsHeader.append(el('h2','','고급 설정'),closeAdvanced);
+  const settingsNav=el('nav','ml-advanced-nav'),settingsContent=el('div','ml-advanced-content');
+  const settingsBody=el('div','ml-advanced-body');settingsBody.append(settingsNav,settingsContent);
+  settingsDialog.append(settingsHeader,settingsBody);
+  document.body.append(settingsDialog);
+  const categories=['게임','규칙','화면·알림','개발'];
+  const pages=categories.map(name=>{const page=el('section','ml-advanced-page');page.dataset.category=name;settingsContent.append(page);return page;});
+  const tabButtons=categories.map((name,i)=>{
+    const b=button(name,()=>selectSettingsTab(i));b.dataset.category=name;settingsNav.append(b);return b;
+  });
+  function selectSettingsTab(i){
+    pages.forEach((page,n)=>page.hidden=n!==i);
+    tabButtons.forEach((b,n)=>{b.classList.toggle('ml-active',n===i);b.setAttribute('aria-pressed',String(n===i));});
+    settingsContent.scrollTop=0;
+  }
+  function moveOption(page,node,title,description){
+    if(!node)return;
+    const wrap=el('div','ml-advanced-option');
+    if(title)wrap.append(el('strong','',title));
+    wrap.append(node);
+    if(description)wrap.append(el('p','ml-option-help',description));
+    page.append(wrap);
+  }
+  const seed=q('#seed_div'),seedRow=seed.parentElement;
+  moveOption(pages[0],seedRow,'게임 시드','같은 시드와 동일한 선택으로 게임을 재현할 수 있습니다.');
+  seedRow.classList.add('ml-seed-row');
+  const seedLabel=seedRow.querySelector('p');if(seedLabel)seedLabel.hidden=true;
+  moveOption(pages[0],q('#remove_standard_set_restriction').closest('label'),null,'일반·전문가 조우 세트의 조합 제한을 해제합니다.');
+  const campaign=q('#mode_campaign_container');
+  // Preserve the original availability class and the existing change handler.
+  if(campaign){
+    for(const n of campaign.childNodes)if(n.nodeType===Node.TEXT_NODE&&n.textContent.includes('Campaign'))n.textContent='캠페인 (실험적): ';
+    pages[0].append(campaign);
+  }
+  moveOption(pages[0],q('#campaign_log'),null,null);
+  moveOption(pages[0],q('#challenge'),null,'시나리오에서 활성화된 도전 과제입니다.');
+  const rules=q('#rules');
+  const ruleLabels={
+    v16_all:['참조 안내서 1.6 전체','아래 1.6 규칙을 일괄 적용합니다.'],
+    v16_player_elimination:['플레이어 탈락 처리','탈락한 플레이어의 소유 카드를 버린 더미에 놓습니다.'],
+    v16_reveal:['조우 카드 공개 순서','받은 순서대로 뒷면 조우 카드를 공개하고 해결합니다.'],
+    v16_teamwork:['팀워크','새로 등장한 팀워크 하수인의 활성화를 처리합니다.'],
+    v16_referential_ability:['동일 이름 카드 참조','카드 자체, 같은 세트, 기타 카드 순으로 참조합니다.'],
+    v16_confuse_stun:['기절·혼란','유효한 목표가 없어도 해당 상태 해제를 위한 공격·저지를 시도할 수 있습니다.'],
+    v18_timing:['참조 안내서 1.8 타이밍','동일 사건의 난입·반응 처리 순서를 적용합니다.'],
+    encounter_cards_ignore_crisis:['위기 아이콘 예외','환경·조우 카드의 효과에 위기 아이콘 제한을 적용하지 않습니다.'],
+    crisis_of_infinite_deadpools:["'Pool 전용 조우 카드","'Pool 성향을 사용하면 전용 조우 카드를 추가합니다."]
+  };
+  for(const [id,[name,desc]] of Object.entries(ruleLabels)){
+    const label=q('#'+id)?.closest('label');if(!label)continue;
+    const p=label.querySelector('p');if(p){p.textContent=name;p.removeAttribute('data-tooltip');}
+    const tip=label.querySelector('.tooltip');if(tip)tip.hidden=true;
+    label.append(el('small','ml-option-help',desc));
+  }
+  if(rules){rules.open=true;moveOption(pages[1],rules,null,'일반 플레이에서는 기본 규칙을 유지하는 것을 권장합니다.');}
+  for(const [id,desc] of [['statistics_notification','플레이 중 통계 알림 표시 빈도'],['show_achievement','업적 달성 시 알림 표시'],['show_deck_during_full_search','덱 전체 검색 능력 사용 시 덱 표시'],['scene_3d','실험적 3D 화면 연출']]){
+    const input=q('#'+id);
+    if(input)moveOption(pages[2],input.closest('label')||input.parentElement,null,desc);
+  }
+  const renderLabel=q('#scene_3d')?.closest('label');
+  if(renderLabel)for(const n of renderLabel.childNodes)if(n.nodeType===Node.TEXT_NODE&&n.textContent.includes('3D Render'))n.textContent=' 3D 렌더링';
+  moveOption(pages[3],q('#hide_bug_report')?.closest('label'),null,'오류 분석을 위해 메시지 표시를 유지하는 것을 권장합니다.');
+  pages[3].append(el('p','ml-option-help','게임 중에는 설정 → 버그 신고용 로그 내보내기를 이용할 수 있습니다.'));
+  moveOption(pages[3],q('#clearCacheButton'),null,'저장된 게임 준비 설정을 초기화합니다.');
+  // Hide only the redundant old layout. Keep the original form alive for
+  // loadFormState(), scenario setup, and doCreateNewGame().
+  game.hidden=true;game.style.display='none';advanced.append(game);
+  const advancedButton=button('고급 설정',()=>{selectSettingsTab(0);settingsDialog.showModal();});
+  advancedButton.id='ml-open-advanced';advancedButton.hidden=true;foot.insertBefore(advancedButton,next);
+  selectSettingsTab(0);
+  function refreshQuick(){
+    const s=scenario;
+    normal.classList.toggle('ml-active',!!s&&!s.expert);
+    expert.classList.toggle('ml-active',!!s&&!!s.expert);
+    normal.setAttribute('aria-pressed',String(!!s&&!s.expert));expert.setAttribute('aria-pressed',String(!!s&&!!s.expert));
+    normal.disabled=difficultyBusy||!s||(!difficultyTarget(false)&&!!s.expert);
+    expert.disabled=difficultyBusy||!s||(!difficultyTarget(true)&&!s.expert);
+    difficultyHelp.textContent=difficultyBusy?'난이도 변경 중…':(!difficultyTarget(!s?.expert)?'이 시나리오의 난이도는 시나리오 선택 화면에서 변경하세요.':'난이도 변경 시 기본 조우 세트도 다시 구성됩니다.');
+    const n=Number(heroic.value)||0;heroicValue.textContent=n?'+'+n:'끔';
+    minus.disabled=n<=0;plus.disabled=n>=8;
+    heroicHelp.textContent=n?'플레이어마다 추가 조우 카드 '+n+'장':'추가 조우 카드 없음';
+    heroicHelp.classList.toggle('ml-warning',n>0);
+    shortButton.textContent=skirmish.checked?'켬':'끔';shortButton.classList.toggle('ml-active',skirmish.checked);
+    shortButton.setAttribute('aria-pressed',String(skirmish.checked));
+  }
+  document.addEventListener('input',e=>{if(e.target===heroic)refreshQuick();});
+  document.addEventListener('change',e=>{if(e.target===skirmish)refreshQuick();});
+  document.addEventListener('DOMContentLoaded',()=>queueMicrotask(refreshQuick));
+
   const records={starter:[],custom:[]};
   function cardTile(name,id,sub){const box=el('div','ml-tile'),img=el('img');img.alt='';image(img,id);box.append(img,el('strong','',name),el('small','ml-muted',sub));return box;}
   function refresh(){
@@ -132,7 +281,8 @@
     if(scenario)enemy.append(cardTile(scenario.name,scenario.villain?.[0]||scenario.schemes?.[0],scenario.expert?'전문가 모드':'일반 모드'));
     finalCards.append(team,el('strong','ml-vs','VS'),enemy);
     finalInfo.textContent='조우 세트 '+document.querySelectorAll('#encounter-sets button.click,#modular-sets button.click').length+'개 · 플레이어 '+count+'명';
-    next.disabled=stage===0?!catalogReady||!scenario:!count||!scenario;
+    refreshQuick();advancedButton.hidden=stage!==2;
+    next.disabled=difficultyBusy||(stage===0?!catalogReady||!scenario:!count||!scenario);
     msg.textContent=stage===0?(scenario?(scenario.name||active?.title||'시나리오 선택 완료')+' · '+(scenario.expert?'전문가 모드':'일반 모드'):catalogReady?'빌런과 난이도를 선택하세요.':'시나리오 불러오는 중…'):stage===1?'히어로와 덱을 선택하세요.':'선택한 구성으로 게임을 시작합니다.';
   }
   function go(n){stage=n;panels.forEach((p,i)=>p.hidden=i!==n);title.textContent=['시나리오 선택','히어로 선택','게임 준비'][n];steps.textContent=(n+1)+' / 3';next.textContent=['히어로 선택 →','게임 준비 →','게임 시작'][n];if(n===1&&!loaded)load();refresh();}
@@ -152,6 +302,6 @@
   window.addEventListener('setup-catalog-ready',ready);
   window.addEventListener('setup-catalog-error',failed);
   if(catalogReady)ready();else if(window.setupCatalogError)failed();
-  window.MarvelSetup={back:()=>{if(preview.open){preview.close();return true;}if(stage){go(stage-1);return true;}return false;}};
+  window.MarvelSetup={back:()=>{if(settingsDialog.open){settingsDialog.close();return true;}if(preview.open){preview.close();return true;}if(stage){go(stage-1);return true;}return false;}};
   image(himage,'');annotate();go(0);
 })();
