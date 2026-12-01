@@ -1421,6 +1421,10 @@ export class Cards {
                 Cards.card_statistics.const_card_dict[card_id]?.type);
     }
 
+    static getOriginalText(card_id: string): string {
+        return Cards.card_statistics.const_card_dict[card_id]?.text || '';
+    }
+
     static getText(card_id: string): string {
         const korean = koCard(card_id)?.text;
         if (korean !== undefined) return korean;

@@ -956,3 +956,6 @@ body.mobile-layout #touch-preview .mai-detail {color:#c2d4c9;overflow-wrap:anywh
 body.mobile-layout #mobile-action-rail #option-buttons > .button.disable:has(.mobile-ability-reason),
 body.mobile-layout #mobile-ability-choice-dialog .mac-option:disabled:has(.mobile-ability-reason) {opacity:1}
 body.mobile-layout .mobile-ability-reason {display:block;font:500 11px/1.35 system-ui,sans-serif;margin-top:4px;color:#f6c3cc;white-space:normal;overflow-wrap:anywhere}
+
+body.mobile-layout #touch-preview .mai-condition-heading {margin-top:6px;padding-top:5px;border-top:1px solid #476754;font-size:11px;color:#b7cabb}
+body.mobile-layout #touch-preview .mai-row[data-state="condition"] .mai-label {color:#f5d681}

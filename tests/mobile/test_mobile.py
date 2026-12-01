@@ -509,6 +509,34 @@ class MobileRegression(unittest.TestCase):
         self.assertEqual(result["shortage"],"선택 자원 1개 부족")
         self.assertEqual(self.errors,[])
 
+    def test_mobile_printed_ability_conditions(self):
+        self.start_game()
+        result=self.page.evaluate("""async () => {
+            const {printedConditions,renderAbilityInspector}=await import('/public/js/marvel/mobile-ability-inspector.js');
+            const text='히어로 난입: 조우 덱에서 배반 카드가 공개될 때, 그 카드의 효과를 무효화합니다.';
+            const hero=printedConditions(text,'Hero','Action');
+            const alter=printedConditions(text,'AlterEgo','Action');
+            const live=printedConditions(text,'Hero','Interrupt');
+            const aunt=printedConditions('<b>Alter-Ego Action:</b> Exhaust Aunt May.','Hero','Action');
+            const mixed=printedConditions('히어로 행동: 피해를 줍니다.<br>일상 행동: 카드 1장을 뽑습니다.','Hero','Action');
+            const unknown=printedConditions('다른 카드의 난입: 효과를 참조합니다.','Hero','Action');
+            const box=document.createElement('section');
+            renderAbilityInspector(box,[],true,alter);
+            const shown=box.textContent;
+            renderAbilityInspector(box,[],false,alter);
+            return {hero,alter,live,aunt,mixed,unknown,shown,cleared:box.hidden&&!box.textContent};
+        }""")
+        self.assertIn("발동 시점 대기",result["hero"][0]["detail"])
+        self.assertIn("현재 일상 형태",result["alter"][0]["detail"])
+        self.assertIn("히어로 형태 필요",result["alter"][0]["detail"])
+        self.assertNotIn("발동 시점 대기",result["live"][0]["detail"])
+        self.assertIn("일상 형태 필요",result["aunt"][0]["detail"])
+        self.assertEqual(len(result["mixed"]),1)
+        self.assertEqual(result["unknown"],[])
+        self.assertIn("카드 문구 기준",result["shown"])
+        self.assertTrue(result["cleared"])
+        self.assertEqual(self.errors,[])
+
     def test_mobile_long_ability_choices(self):
         self.start_game()
         self.page.evaluate("""async () => {

@@ -52,13 +52,39 @@ export function cardAbilityStatuses(options: readonly EffectDescriptor[] | undef
     if (!['card','effect'].includes(step) || !options?.length || !Number.isFinite(objectId)) return [];
     return options.filter(o => o.bind_id === objectId && o.name !== 'Cancel').map(abilityStatus);
 }
+// Printed conditions are informational, not engine failures. Only recognize
+// explicit ability headers and form-only text, never arbitrary mentions.
+export type PrintedCondition = {label:string; detail:string};
+export function printedConditions(text:string, form:'Hero'|'AlterEgo'|'', askType:string): PrintedCondition[] {
+    const plain=text.replace(/<br\s*\/?>|<\/(?:p|div)>|<hr\s*\/?>/gi,'\n').replace(/<[^>]*>/g,'');
+    const rows:PrintedCondition[]=[];
+    const add=(label:string,detail:string)=>{if(!rows.some(r=>r.label===label&&r.detail===detail))rows.push({label,detail});};
+    const header=/(?:^|[\n]|[—–]\s*| -\s*)(?:[★⭐*]\s*)*(?:(Hero|Alter[- ]?Ego|히어로|일상)(?:\s+형태)?\s+)?(?:(Forced|강제)\s+)?(Interrupt|Response|Action|Resource|난입|반응|행동|자원)\s*(?:\([^)\n]*\))?\s*[:：]/gim;
+    for(const m of plain.matchAll(header)){
+        const prefix=(m[1]||'').toLowerCase(), type=m[3].toLowerCase();
+        const required=/^(hero|히어로)$/.test(prefix)?'Hero':prefix?'AlterEgo':'';
+        const timing=/^(interrupt|난입)$/.test(type)?'Interrupt':/^(response|반응)$/.test(type)?'Response':'';
+        const label=[required==='Hero'?'히어로':required==='AlterEgo'?'일상':'',m[2]?'강제':'',timing==='Interrupt'?'난입':timing==='Response'?'반응':/^(resource|자원)$/.test(type)?'자원':'행동'].filter(Boolean).join(' ');
+        if(required && form && required!==form) add(label,'현재 '+(form==='Hero'?'히어로':'일상')+' 형태 · '+(required==='Hero'?'히어로':'일상')+' 형태 필요');
+        if(timing && !askType.toLowerCase().includes(timing.toLowerCase())) add(label,'발동 시점 대기 · 카드에 적힌 격발 조건이 충족될 때 선택할 수 있습니다.');
+        else if(timing) add(label,'카드에 적힌 격발 조건을 확인하세요.');
+        else if(required && !form) add(label,(required==='Hero'?'히어로':'일상')+' 형태에서 사용하는 능력입니다.');
+        else if(/^(resource|자원)$/.test(type)) add(label,'자원 지불에 사용하는 능력입니다.');
+    }
+    const only=plain.match(/(?:^|\n)\s*(Hero form only|Alter[- ]?Ego form only|히어로 형태 전용|일상 형태 전용)\s*[.。]/i);
+    if(only){
+        const required=/^(hero|히어로)/i.test(only[1])?'Hero':'AlterEgo';
+        if(!form||form!==required) add('형태 제한',(form?'현재 '+(form==='Hero'?'히어로':'일상')+' 형태 · ':'')+(required==='Hero'?'히어로':'일상')+' 형태 전용');
+    }
+    return rows;
+}
 export function appendAbilityReason(button: HTMLElement, reason: string): void {
     const detail = document.createElement('span');
     detail.className = 'mobile-ability-reason';
     detail.textContent = abilityFailureLabel(reason);
     button.append(detail);
 }
-export function renderAbilityInspector(container: HTMLElement, statuses: readonly AbilityStatus[], show: boolean): void {
+export function renderAbilityInspector(container: HTMLElement, statuses: readonly AbilityStatus[], show: boolean, hints: readonly PrintedCondition[] = []): void {
     container.replaceChildren();
     container.hidden = !show;
     if (!show) return;
@@ -68,9 +94,8 @@ export function renderAbilityInspector(container: HTMLElement, statuses: readonl
     if (!statuses.length) {
         const detail = document.createElement('div');
         detail.className = 'mai-detail';
-        detail.textContent = '현재 선택 가능한 능력 정보 없음 · 상세 사유 미제공';
+        detail.textContent = hints.length ? '현재 선택 가능한 능력 없음' : '현재 선택 가능한 능력 정보 없음 · 상세 사유 미제공';
         container.append(detail);
-        return;
     }
     for (const status of statuses) {
         const row = document.createElement('div');
@@ -85,5 +110,14 @@ export function renderAbilityInspector(container: HTMLElement, statuses: readonl
         detail.textContent = status.detail;
         row.append(label,detail);
         container.append(row);
+    }
+    if (hints.length) {
+        const note=document.createElement('div');note.className='mai-condition-heading';note.textContent='카드 문구 기준 · 참고';container.append(note);
+        for(const hint of hints){
+            const row=document.createElement('div');row.className='mai-row';row.dataset.state='condition';
+            const label=document.createElement('div');label.className='mai-label';label.textContent=hint.label;
+            const detail=document.createElement('div');detail.className='mai-detail';detail.textContent=hint.detail;
+            row.append(label,detail);container.append(row);
+        }
     }
 }

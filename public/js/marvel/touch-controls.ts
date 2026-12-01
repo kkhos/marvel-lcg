@@ -4,10 +4,11 @@ import { koTraitLabel } from './ko-traits.js';
 import { MobileCardFocus } from './mobile-card-focus.js';
 import { DiagnosticReport } from './diagnostic-report.js';
 import { Cards } from './cards.js';
+import { Game } from './game.js';
 import { ClassName } from './class_name.js';
 import { Effect } from './effect.js';
 import { SelectStep } from './select.js';
-import { cardAbilityStatuses, renderAbilityInspector } from './mobile-ability-inspector.js';
+import { cardAbilityStatuses, renderAbilityInspector, printedConditions } from './mobile-ability-inspector.js';
 import { CardImages } from '../module/card_images.js';
 import { HoverCard } from './hover.js';
 import { HistoryLog } from './history.js';
@@ -132,7 +133,21 @@ export class TouchControls {
             const show=document.body.classList.contains('mobile-layout') && !showingBack &&
                 !!current?.isVisible() && current.card_id===previewId && !previewGenerated &&
                 previewType!=='StatusCard' && !!options?.length && ['card','effect'].includes(step);
-            renderAbilityInspector(abilityInspector,show?cardAbilityStatuses(options,previewObjectId,step):[],show);
+            const statuses=show?cardAbilityStatuses(options,previewObjectId,step):[];
+            let hints:ReturnType<typeof printedConditions>=[];
+            // Only show fallback conditions for visible player-owned cards with
+            // no engine option; never use the other player's identity in co-op.
+            if(show && !statuses.length && current && current.control_player>=0 &&
+                (current.is_in_hand || current.is_in_play) && !current.is_dealt_card){
+                const identities=Game.world_descriptor?.players[current.control_player]?.area_hero.filter(
+                    c=>c.is_face_up&&c.is_in_play&&(c.card_type==='Hero'||c.card_type==='AlterEgo'))||[];
+                const type=identities.length===1?identities[0].card_type:'';
+                const form=type==='Hero'||type==='AlterEgo'?type:'';
+                const original=Cards.getOriginalText(previewId);
+                hints=printedConditions(original,form,Effect.response_json_ask?.ability_type||'');
+                if(!hints.length)hints=printedConditions(Cards.getText(previewId),form,Effect.response_json_ask?.ability_type||'');
+            }
+            renderAbilityInspector(abilityInspector,statuses,show,hints);
         }
         document.addEventListener('mobile-prompt-reset',()=>{if(dialog.open)renderAbilityInspector(abilityInspector,[],false);});
         // Refresh after prompt/step changes without adding a second modal or
