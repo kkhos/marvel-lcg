@@ -537,6 +537,59 @@ class MobileRegression(unittest.TestCase):
         self.assertTrue(result["cleared"])
         self.assertEqual(self.errors,[])
 
+    def test_mobile_comic_damage_effect(self):
+        self.start_game()
+        self.wait_hand_images()
+        result=self.page.evaluate("""async version => {
+            const suffix='?v='+version;
+            const {comicDamageAmount,comicHitLabel,showComicHit}=await import('/public/js/marvel/mobile-comic-hit.js'+suffix);
+            const {CardAnimation}=await import('/public/js/marvel/card_animation.js'+suffix);
+            const {Cards}=await import('/public/js/marvel/cards.js'+suffix);
+            const card=[...document.querySelectorAll('#area-villain .card[data-id]')].find(c=>!c.classList.contains('hide')&&c.getBoundingClientRect().width>0);
+            if(!card)throw new Error('Missing visible villain');
+            const id=Number(card.dataset.id);
+            if(!Cards.getCard(id)?.is_face_up)throw new Error('Expected face-up villain');
+            const oldIds=CardAnimation.active_card_object_ids;
+            const oldName=CardAnimation.animation_name;
+            const sample=n=>'[(42,EncounterVillain) Villain] lost '+n+'♡';
+            const labels=[0,1,2,3,4,5,20].map(comicHitLabel);
+            const amounts=[comicDamageAmount('AfterUnitLossHealth',sample(5)),
+                comicDamageAmount('WhenUnitWouldTakeDamage',sample(5)),
+                comicDamageAmount('AfterUnitLossHealth','bad data'),
+                comicDamageAmount('AfterUnitLossHealth',sample(0))];
+            const capture=()=>[...document.querySelectorAll('.mobile-comic-hit')].map(n=>({
+                label:n.querySelector('text').textContent,damage:n.dataset.damage,
+                pointer:getComputedStyle(n).pointerEvents,
+                svg:!!n.querySelector('svg'),width:n.getBoundingClientRect().width}));
+            try{
+                CardAnimation.active_card_object_ids=[id];
+                CardAnimation.setEvent('AfterUnitLossHealth',sample(2));
+                CardAnimation.showEvent();
+                const first=capture();
+                CardAnimation.showEvent();
+                const repeated=capture();
+                for(const n of [3,5])showComicHit(card,n);
+                const all=capture();
+                const zero=showComicHit(card,0)===null;
+                await new Promise(r=>setTimeout(r,850));
+                const cleaned=capture().length;
+                return {labels,amounts,first,repeated,all,zero,cleaned};
+            }finally{
+                document.querySelectorAll('.mobile-comic-hit').forEach(n=>n.remove());
+                CardAnimation.cleanEvent();CardAnimation.animation_name=oldName;
+                CardAnimation.active_card_object_ids=oldIds;
+            }
+        }""",self.version)
+        self.assertEqual(result["labels"],["","POW!","POW!","BAM!","BAM!","KA-BOOM!","KA-BOOM!"])
+        self.assertEqual(result["amounts"],[5,0,0,0])
+        self.assertEqual([x["label"] for x in result["first"]],["POW!"])
+        self.assertEqual(len(result["repeated"]),1)
+        self.assertEqual([x["label"] for x in result["all"]],["POW!","BAM!","KA-BOOM!"])
+        self.assertTrue(all(x["pointer"]=="none" and x["svg"] and x["width"]>0 for x in result["all"]))
+        self.assertTrue(result["zero"])
+        self.assertEqual(result["cleaned"],0)
+        self.assertEqual(self.errors,[])
+
     def test_mobile_discard_confirmation_visibility(self):
         self.start_game()
         self.wait_hand_images()

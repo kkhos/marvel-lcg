@@ -6,6 +6,7 @@ import { Lib } from "./lib.js"
 import { MoveCard } from "./move-card.js"
 import { ButtonSetting, Setting } from "./settings.js"
 import { UI } from "./ui.js"
+import { comicDamageAmount, showComicHit } from "./mobile-comic-hit.js"
 
 const EVENT_ANIMATION: Record<string, string> = {
     // "WhenResolveSpecialAbility": "target_ability",
@@ -81,6 +82,7 @@ const dealt_encounter_card = 'dealt-encounter-card'
 export class CardAnimation
 {
     static animation_name = ""
+    private static comicDamage = 0
     static active_card_object_ids: number[] = []
     
     private static has_anime = 0
@@ -89,16 +91,20 @@ export class CardAnimation
     private static anime_start_time = 240
 
     static reset() {
+        CardAnimation.comicDamage = 0
+        document.querySelectorAll(".mobile-comic-hit").forEach(node=>node.remove())
         CardAnimation.animation_name = ""
         CardAnimation.has_anime = 0
         CardAnimation.active_card_object_ids = []
     }
 
     static cleanEvent() {
+        CardAnimation.comicDamage = 0
         CardAnimation.animation_name = ""
     }
 
     static setEvent(event_name: string, prompt_text: string) {
+        CardAnimation.comicDamage = comicDamageAmount(event_name, prompt_text)
         if (EVENT_ANIMATION[event_name]) {
             CardAnimation.animation_name = EVENT_ANIMATION[event_name];
         }
@@ -319,9 +325,17 @@ export class CardAnimation
             }
         }
         else if( CardAnimation.animation_name == "damage" ) {
-            for( let i = 0; i<active_card_object_ids.length; i++ ) {
-                const card_div = Cards.getDiv(active_card_object_ids[i])!
+            // Consume the confirmed amount once; layout redraws must not
+            // replay the burst. Keep existing damage number/shock unchanged.
+            const amount = CardAnimation.comicDamage
+            CardAnimation.comicDamage = 0
+            for( const id of new Set(active_card_object_ids) ) {
+                const card_div = Cards.getDiv(id)
+                if (!card_div?.querySelector('.face')) continue
                 animation_damage(card_div)
+                if (amount > 0 && !UI.hold_ctrl && Cards.getCard(id)?.is_face_up) {
+                    showComicHit(card_div, amount)
+                }
             }
         }
         else if( CardAnimation.animation_name == "gain_status" ) {

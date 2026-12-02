@@ -971,3 +971,21 @@ body.mobile-layout .mobile-ability-reason {display:block;font:500 11px/1.35 syst
 
 body.mobile-layout #touch-preview .mai-condition-heading {margin-top:6px;padding-top:5px;border-top:1px solid #476754;font-size:11px;color:#b7cabb}
 body.mobile-layout #touch-preview .mai-row[data-state="condition"] .mai-label {color:#f5d681}
+
+/* Comic hit: independent viewport overlay, no input or engine timing changes. */
+body.mobile-layout > .mobile-comic-hit {
+    position: fixed; z-index: 29; pointer-events: none; user-select: none;
+    transform: translate(-50%, -50%);
+    animation: mobile-comic-hit-pop 600ms ease-out both;
+}
+body.mobile-layout > .mobile-comic-hit * { pointer-events: none !important; }
+body.mobile-layout > .mobile-comic-hit svg { width:100%; height:100%; overflow:visible; }
+@keyframes mobile-comic-hit-pop {
+    0% { opacity:0; transform:translate(-50%,-50%) scale(.65) rotate(-8deg); }
+    17% { opacity:1; transform:translate(-50%,-50%) scale(1.12) rotate(-5deg); }
+    38%,72% { opacity:1; transform:translate(-50%,-50%) scale(1) rotate(-5deg); }
+    100% { opacity:0; transform:translate(-50%,-64%) scale(.96) rotate(-5deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+    body.mobile-layout > .mobile-comic-hit { animation:none; transform:translate(-50%,-50%); }
+}
