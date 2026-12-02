@@ -6,8 +6,8 @@ android {
         applicationId 'io.github.kkhos.marvelchampionsjs'
         minSdk 24
         targetSdk 35
-        versionCode 1
-        versionName '0.1.8-android-poc'
+        versionCode 2
+        versionName '0.1.8-android-poc2'
     }
     signingConfigs {
         debug {

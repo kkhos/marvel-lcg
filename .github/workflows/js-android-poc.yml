@@ -59,7 +59,7 @@ jobs:
           "$tools/aapt" dump badging "$apk" | grep -F "package: name='io.github.kkhos.marvelchampionsjs'"
           "$tools/apksigner" verify --verbose "$apk"
           mkdir -p dist
-          cp "$apk" dist/marvel-champions-js-0.1.8-android-poc.apk
+          cp "$apk" dist/marvel-champions-js-0.1.8-android-poc2.apk
       - uses: actions/upload-artifact@v4
         with:
           name: marvel-champions-js-android-poc

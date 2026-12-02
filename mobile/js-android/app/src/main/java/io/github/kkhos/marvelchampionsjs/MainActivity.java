@@ -24,6 +24,12 @@ public final class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final String HOME = "https://" + HOST + "/game/index.html";
     private WebView web;
+    private final StringBuilder bootLog = new StringBuilder();
+    private boolean bootReady, bootErrorShown;
+    private int localRequests, localMisses;
+    private FrameLayout gamePanel;
+    private TextView loading;
+    private final android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private TextView status;
     private Button importButton;
     private boolean importing;
@@ -34,7 +40,7 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         immersive();
-        if (ZipInstaller.installed(gameDir())) openGame(); else showInstaller();
+        if (ZipInstaller.installed(gameDir())) openGameSafely(); else showInstaller();
     }
 
     private void immersive() {
@@ -95,7 +101,7 @@ public final class MainActivity extends Activity {
             runOnUiThread(() -> {
                 importing = false;
                 if (isFinishing() || isDestroyed()) return;
-                if (ZipInstaller.installed(gameDir())) openGame();
+                if (ZipInstaller.installed(gameDir())) openGameSafely();
                 else { status.setText("설치 실패: " + error); importButton.setEnabled(true); }
             });
         });
@@ -139,7 +145,7 @@ public final class MainActivity extends Activity {
                 // Google Fonts are optional; use existing Korean system fallbacks.
                 // Hide remote 2P because Claude cloud storage is unavailable.
                 html = html.replaceAll("(?im)^<link[^>]*(?:fonts\\.googleapis\\.com|fonts\\.gstatic\\.com)[^>]*>\\s*", "");
-                html = html.replace("</head>", "<style>[data-act=modeonline]{display:none!important}</style></head>");
+                html = html.replace("</head>", "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'\"><style>[data-act=modeonline]{display:none!important}</style></head>");
                 in = new ByteArrayInputStream(html.getBytes(StandardCharsets.UTF_8));
             } else in = new BufferedInputStream(new FileInputStream(f));
             Map<String,String> headers = new HashMap<>();
@@ -149,32 +155,126 @@ public final class MainActivity extends Activity {
         } catch (IOException e) { return denied(); }
     }
 
+    private synchronized void record(String line) {
+        if (bootLog.length() < 16000) bootLog.append(line).append('\n');
+        android.util.Log.i("MarvelJS",line);
+    }
+    private void openGameSafely() {
+        try { openGame(); }
+        catch (RuntimeException error) {
+            record("WebView startup: "+error.getClass().getSimpleName()+": "+error.getMessage());
+            showBootError("게임 화면을 시작하지 못했습니다.");
+        }
+    }
+    private void showBootError(String message) {
+        if (isFinishing() || isDestroyed() || bootErrorShown) return;
+        bootErrorShown=true;
+        String details;
+        synchronized(this) { details="Android "+android.os.Build.VERSION.RELEASE+
+            "\n로컬 요청: "+localRequests+" / 누락: "+localMisses+"\n"+bootLog.toString(); }
+        final String report=message+"\n"+details;
+        if (loading!=null) loading.setText(message+"\n아래 오류 정보를 복사해 주세요.");
+        new AlertDialog.Builder(this).setTitle("마블 챔피언스 JS 실행 오류")
+            .setMessage(report)
+            .setNeutralButton("오류 복사",(d,w)->{
+                android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                if(clipboard!=null)clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Marvel JS boot",report));
+                Toast.makeText(this,"오류 정보를 복사했습니다.",Toast.LENGTH_SHORT).show();
+                bootErrorShown=false; showBootError(message);
+            })
+            .setPositiveButton("다시 실행",(d,w)->recreate())
+            .setNegativeButton("닫기",(d,w)->finish()).setCancelable(false).show();
+    }
+
+    private void checkBoot(WebView view, int remaining) {
+        if(web!=view || bootReady || bootErrorShown || isFinishing() || isDestroyed()) return;
+        view.evaluateJavascript("Boolean(window.__MCUI && document.querySelector('#app') && document.querySelector('#app').childElementCount)", value -> {
+            if(web!=view || bootErrorShown || isFinishing() || isDestroyed())return;
+            if("true".equals(value)) {
+                bootReady=true;
+                if(loading!=null)loading.setVisibility(View.GONE);
+                record("UI boot completed");
+            } else if(remaining>0) mainHandler.postDelayed(()->checkBoot(view,remaining-1),500);
+            else showBootError("게임 초기 화면이 표시되지 않았습니다.");
+        });
+    }
+
     private void openGame() {
+        bootReady=false;bootErrorShown=false;
+        record("Starting local game: "+HOME);
         web = new WebView(this);
         web.setBackgroundColor(Color.rgb(13,17,32));
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
+        // HTTPS origin is virtual and all HTTP(S) requests are intercepted locally.
+        // The INTERNET manifest permission allows the WebView loader to proceed.
+        settings.setBlockNetworkLoads(false);
+        settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        settings.setBlockNetworkImage(false);
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setSupportMultipleWindows(false);
         settings.setJavaScriptCanOpenWindowsAutomatically(false);
-        web.setWebChromeClient(new WebChromeClient());
-        web.setWebViewClient(new WebViewClient() {
-            @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r) {
-                return resource(r.getUrl());
-            }
-            @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r) { return !local(r.getUrl()); }
-            @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail) {
-                v.destroy(); web=null;
-                new AlertDialog.Builder(MainActivity.this).setMessage("화면 프로세스가 종료되었습니다. 앱을 다시 실행하세요.")
-                    .setPositiveButton("닫기",(d,w)->finish()).setCancelable(false).show();
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onConsoleMessage(ConsoleMessage m) {
+                if (!bootReady && (m.messageLevel()==ConsoleMessage.MessageLevel.ERROR || m.messageLevel()==ConsoleMessage.MessageLevel.WARNING))
+                    record("JS "+m.messageLevel()+": "+m.message()+" ("+m.sourceId()+":"+m.lineNumber()+")");
                 return true;
             }
         });
-        setContentView(web);
+        web.setWebViewClient(new WebViewClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r) {
+                Uri uri=r.getUrl();
+                // data: images and blob: resources must retain WebView's own handling.
+                String scheme=uri.getScheme();
+                if ("data".equals(scheme) || "blob".equals(scheme)) return null;
+                WebResourceResponse response=resource(uri);
+                if (local(uri)) synchronized(MainActivity.this) {
+                    localRequests++;
+                    if(response.getStatusCode()!=200) {
+                        localMisses++;
+                        if(!bootReady)record("Missing local resource: "+uri.getPath());
+                    }
+                }
+                return response;
+            }
+            @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r) { return !local(r.getUrl()); }
+            @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError error) {
+                record("Load error "+error.getErrorCode()+": "+error.getDescription()+" ("+r.getUrl().getPath()+")");
+                if(r.isForMainFrame())showBootError("게임 파일을 읽지 못했습니다.");
+            }
+            @Override public void onReceivedHttpError(WebView v, WebResourceRequest r, WebResourceResponse error) {
+                if(r.isForMainFrame()) {
+                    record("Main document HTTP "+error.getStatusCode());
+                    showBootError("게임 시작 문서를 읽지 못했습니다.");
+                }
+            }
+            @Override public void onPageFinished(WebView v,String url) {
+                if(HOME.equals(url))checkBoot(v,30);
+            }
+            @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail) {
+                if(gamePanel!=null)gamePanel.removeView(v);
+                v.destroy(); web=null;
+                record("WebView renderer terminated; crash="+detail.didCrash());
+                showBootError("화면 프로세스가 종료되었습니다.");
+                return true;
+            }
+        });
+        gamePanel=new FrameLayout(this);
+        gamePanel.addView(web,new FrameLayout.LayoutParams(-1,-1));
+        loading=new TextView(this);
+        loading.setText("게임 화면을 불러오는 중…");
+        loading.setTextColor(Color.WHITE);loading.setTextSize(18);
+        loading.setBackgroundColor(Color.rgb(13,17,32));loading.setGravity(Gravity.CENTER);
+        gamePanel.addView(loading,new FrameLayout.LayoutParams(-1,-1));
+        setContentView(gamePanel);
         web.loadUrl(HOME);
+        final WebView started=web;
+        mainHandler.postDelayed(()->{
+            if(web==started && !bootReady && !bootErrorShown)showBootError("게임 시작 시간이 초과되었습니다.");
+        },25000);
         immersive();
     }
 
@@ -188,7 +288,8 @@ public final class MainActivity extends Activity {
     @Override protected void onPause() { if(web!=null) web.onPause(); super.onPause(); }
     @Override protected void onResume() { super.onResume(); if(web!=null) web.onResume(); immersive(); }
     @Override protected void onDestroy() {
-        if(web!=null){web.destroy();web=null;}
+        mainHandler.removeCallbacksAndMessages(null);
+        if(web!=null){if(gamePanel!=null)gamePanel.removeView(web);web.destroy();web=null;}
         executor.shutdown();
         super.onDestroy();
     }
