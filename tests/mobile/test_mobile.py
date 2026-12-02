@@ -561,9 +561,19 @@ class MobileRegression(unittest.TestCase):
                     SelectStep.setTargets(true);
                     states.push(read());
                 }
+                Effect.select_effect_obj=new EffectDescriptor({id:999999,name:'End_Phase',
+                    bind_id:ids[0],failure_reason:'',target_num_range:[0,3],all_legal_targets:ids,select_rule:''});
+                SelectStep.setTargets(true);
+                const optionalZero=read();
+                Effect.select_effect_obj.selected_targets=ids.slice(0,1);
+                SelectStep.setTargets(true);
+                const optionalOne=read();
+                Effect.select_effect_obj.selected_targets=[];
+                SelectStep.setTargets(true);
+                const optionalZeroAgain=read();
                 SelectStep.setCard();
                 const cardStep=read();
-                return {states,cardStep};
+                return {states,optionalZero,optionalOne,optionalZeroAgain,cardStep};
             } finally {
                 Effect.select_effect_obj=before;SelectStep.restoreStep(step);Effect.updateHighLight();
             }
@@ -572,6 +582,10 @@ class MobileRegression(unittest.TestCase):
         self.assertEqual([s["disabled"] for s in result["states"]],[True,True,False,False,True])
         self.assertTrue(all(s["label"] for s in result["states"]))
         self.assertTrue(all(s["cancelDisabled"] for s in result["states"]))
+        for key in ["optionalZero","optionalOne","optionalZeroAgain"]:
+            self.assertTrue(result[key]["visible"])
+            self.assertFalse(result[key]["disabled"])
+            self.assertFalse(result[key]["cancelDisabled"])
         self.assertFalse(result["cardStep"]["visible"])
         self.assertEqual(self.errors,[])
 

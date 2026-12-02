@@ -78,7 +78,7 @@ export function targetSummary(effect:EffectDescriptor):PromptSummary {
         'ChooseAbility':'해결할 능력 선택'
     };
     const action=known[name] || (effect.display_in_target_order?'처리 순서 선택':effect.is_search?'검색할 카드 선택':'대상 선택');
-    const label=known[name]?undefined:plainPrompt(koHtml(name))||undefined;
+    const label=name==='End Phase' ? (min>0?'손 크기 초과 · 최소 '+min+'장 버리기':'0장 선택 가능') : known[name]?undefined:plainPrompt(koHtml(name))||undefined;
     return {action,count:min===max?n+'/'+max:n+'장 · '+min+'~'+max+' 선택',context:label};
 }
 export function paymentSummary(effect:EffectDescriptor,paid:number,costOptions:string[],ok:boolean,overpay:boolean,paidSymbols=''):PromptSummary {
