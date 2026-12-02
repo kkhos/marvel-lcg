@@ -1,0 +1,68 @@
+name: JS Android APK
+on:
+  push:
+    branches: ['mobile/js-android-poc']
+    paths:
+      - 'mobile/js-android/**'
+      - '.github/workflows/js-android-poc.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.ref == 'refs/heads/mobile/js-android-poc'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: ZIP installer regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/zip-tests"
+          javac -d "$RUNNER_TEMP/zip-tests" mobile/js-android/app/src/main/java/io/github/kkhos/marvelchampionsjs/ZipInstaller.java mobile/js-android/tests/ZipInstallerTest.java
+          java -cp "$RUNNER_TEMP/zip-tests" io.github.kkhos.marvelchampionsjs.ZipInstallerTest
+      - name: Prepare Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+      - name: Restore persistent debug signing key
+        shell: bash
+        env:
+          ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          test -n "$ANDROID_DEBUG_KEYSTORE_BASE64"
+          umask 077
+          key="$RUNNER_TEMP/marvel-js-debug.keystore"
+          printf '%s' "$ANDROID_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$key"
+          keytool -list -keystore "$key" -storepass android -alias androiddebugkey >/dev/null
+          echo "MARVEL_DEBUG_KEYSTORE_PATH=$key" >> "$GITHUB_ENV"
+      - name: Build independent APK
+        run: gradle -p mobile/js-android :app:assembleDebug --stacktrace
+      - name: Verify APK package and signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=mobile/js-android/app/build/outputs/apk/debug/app-debug.apk
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/aapt" dump badging "$apk" | grep -F "package: name='io.github.kkhos.marvelchampionsjs'"
+          "$tools/apksigner" verify --verbose "$apk"
+          mkdir -p dist
+          cp "$apk" dist/marvel-champions-js-0.1.8-android-poc.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: marvel-champions-js-android-poc
+          path: dist/*.apk
+          if-no-files-found: error
+          retention-days: 7
