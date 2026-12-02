@@ -540,11 +540,16 @@ class MobileRegression(unittest.TestCase):
     def test_mobile_discard_confirmation_visibility(self):
         self.start_game()
         self.wait_hand_images()
-        result=self.page.evaluate("""async () => {
-            const {Effect}=await import('/public/js/marvel/effect.js');
-            const {EffectDescriptor}=await import('/public/js/marvel/data.js');
-            const {SelectStep}=await import('/public/js/marvel/select.js');
-            const {BtnOk}=await import('/public/js/marvel/btn_ok.js');
+        # The server appends ?v= to every module import. An unversioned
+        # dynamic import of Effect creates a second class with independent
+        # static state; SelectStep's dependencies still use the live version.
+        result=self.page.evaluate("""async version => {
+            const suffix='?v='+version;
+            const {Effect}=await import('/public/js/marvel/effect.js'+suffix);
+            const {EffectDescriptor}=await import('/public/js/marvel/data.js'+suffix);
+            const {SelectStep}=await import('/public/js/marvel/select.js'+suffix);
+            const {BtnOk}=await import('/public/js/marvel/btn_ok.js'+suffix);
+            if(Effect!==window.Effect)throw new Error('Discard test must use the live Effect instance');
             const ids=[...document.querySelectorAll('#player-all-hand-cards > .card:not(.hide)[data-id]')]
                 .map(c=>Number(c.dataset.id)).slice(0,3);
             if(ids.length!==3)throw new Error('Need three hand cards for discard regression');
@@ -575,9 +580,14 @@ class MobileRegression(unittest.TestCase):
                 const cardStep=read();
                 return {states,optionalZero,optionalOne,optionalZeroAgain,cardStep};
             } finally {
-                Effect.select_effect_obj=before;SelectStep.restoreStep(step);Effect.updateHighLight();
+                Effect.select_effect_obj=before;
+                if(step==='target')SelectStep.setTargets(before.target_num_range[1]>0);
+                else if(step==='cost')SelectStep.setCost(true);
+                else if(step==='effect')SelectStep.setEffect();
+                else SelectStep.setCard();
+                Effect.updateHighLight();
             }
-        }""")
+        }""", self.version)
         self.assertEqual([s["visible"] for s in result["states"]],[True]*5)
         self.assertEqual([s["disabled"] for s in result["states"]],[True,True,False,False,True])
         self.assertTrue(all(s["label"] for s in result["states"]))
