@@ -33,8 +33,8 @@ android {
         applicationId 'io.github.kkhos.marvellcg'
         minSdk 24
         targetSdk 35
-        versionCode 114
-        versionName '0.5.105-comic-hit-fix'
+        versionCode 115
+        versionName '0.5.106-comic-event-stream'
         buildConfigField 'String', 'BUNDLE_REVISION', '"' + bundleRevision + '"'
         ndk { abiFilters 'arm64-v8a', 'x86_64' }
     }

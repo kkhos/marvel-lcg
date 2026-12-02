@@ -4,6 +4,7 @@ type NativeDiagnostics = {checkpoint:(json:string)=>void; save:(json:string)=>vo
 export class DiagnosticReport {
     private static events: Entry[] = [];
     private static errors: Entry[] = [];
+    private static comicEvents: Entry[] = [];
     private static world: unknown = null;
     private static ask: unknown = null;
     private static initialized = false;
@@ -22,6 +23,11 @@ export class DiagnosticReport {
         this.events.push({at:new Date().toISOString(),kind,detail:this.bounded(detail,1500)});
         if(this.events.length>200) this.events.shift();
     }
+    static recordComic(detail:unknown) {
+        this.comicEvents.push({at:new Date().toISOString(),kind:'comic-hit',detail:this.bounded(detail,1500)});
+        if(this.comicEvents.length>60)this.comicEvents.shift();
+        this.record('comic-hit',detail);
+    }
     static error(kind:string,detail:unknown) {
         this.errors.push({at:new Date().toISOString(),kind,detail:this.bounded(detail,4000)});
         if(this.errors.length>50) this.errors.shift();
@@ -30,8 +36,8 @@ export class DiagnosticReport {
     static recordWorld(world:unknown) {
         this.world=this.bounded(world,450000);
         this.ask=null;
-        const w=world as {phase?:string;render_id?:number;round_id?:number};
-        this.record('world',{phase:w.phase,render:w.render_id,round:w.round_id});
+        const w=world as {phase?:string;render_id?:number;round_id?:number;event_name?:string;recent_damage?:unknown};
+        this.record('world',{phase:w.phase,render:w.render_id,round:w.round_id,event:w.event_name});
     }
     static recordAsk(ask:unknown) {
         this.ask=this.bounded(ask,160000);
@@ -87,7 +93,7 @@ export class DiagnosticReport {
                 dialogs:Array.from(document.querySelectorAll('dialog[open]')).map(x=>x.id),
                 buttons:['btn-ok','btn-end','right-side-bar-handle','option-buttons','touch-drop-zone','touch-drag-ghost'].map(id=>target(document.getElementById(id)))},
             history:(document.getElementById('history-text')?.innerText||document.getElementById('history-text')?.textContent||'').slice(-100000),
-            last_world:this.world,last_ask:this.ask,events:[...this.events],errors:[...this.errors]};
+            last_world:this.world,last_ask:this.ask,events:[...this.events],errors:[...this.errors],comic_events:[...this.comicEvents]};
     }
     static async collect(note='',includeReplay=true) {
         const report:Record<string,unknown>=this.snapshot(note);

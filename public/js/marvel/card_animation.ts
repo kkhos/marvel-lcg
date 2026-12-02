@@ -6,7 +6,6 @@ import { Lib } from "./lib.js"
 import { MoveCard } from "./move-card.js"
 import { ButtonSetting, Setting } from "./settings.js"
 import { UI } from "./ui.js"
-import { comicDamageAmount, showComicHit } from "./mobile-comic-hit.js"
 
 const EVENT_ANIMATION: Record<string, string> = {
     // "WhenResolveSpecialAbility": "target_ability",
@@ -82,8 +81,6 @@ const dealt_encounter_card = 'dealt-encounter-card'
 export class CardAnimation
 {
     static animation_name = ""
-    private static comicDamage = 0
-    private static comicHealthLoss = new Map<number, number>()
     static active_card_object_ids: number[] = []
     
     private static has_anime = 0
@@ -92,8 +89,6 @@ export class CardAnimation
     private static anime_start_time = 240
 
     static reset() {
-        CardAnimation.comicDamage = 0
-        CardAnimation.comicHealthLoss.clear()
         document.querySelectorAll(".mobile-comic-hit").forEach(node=>node.remove())
         CardAnimation.animation_name = ""
         CardAnimation.has_anime = 0
@@ -101,12 +96,10 @@ export class CardAnimation
     }
 
     static cleanEvent() {
-        CardAnimation.comicDamage = 0
         CardAnimation.animation_name = ""
     }
 
     static setEvent(event_name: string, prompt_text: string) {
-        CardAnimation.comicDamage = comicDamageAmount(event_name, prompt_text)
         if (EVENT_ANIMATION[event_name]) {
             CardAnimation.animation_name = EVENT_ANIMATION[event_name];
         }
@@ -124,14 +117,7 @@ export class CardAnimation
         }
     }
 
-    /** Called by the existing health delta renderer, before scene layout. */
-    static recordComicHealthLoss(id: number, amount: number) {
-        if (Number.isSafeInteger(amount) && amount > 0)
-            CardAnimation.comicHealthLoss.set(id, amount)
-    }
-
     static setAnimeTimeInit() {
-        CardAnimation.comicHealthLoss.clear()
         CardAnimation.has_max_anime_time = 240
         CardAnimation.anime_start_time = Date.now();
     }
@@ -202,23 +188,6 @@ export class CardAnimation
     ////////////////////////////////////////////////////////////////////////////////
     //
     static showEvent() {
-        // Real health deltas take precedence over the optional English log
-        // parser. Keep effects independent of the old event animation switch
-        // (which is cleared while the game asks the player a question).
-        const hits = new Map(CardAnimation.comicHealthLoss)
-        CardAnimation.comicHealthLoss.clear()
-        if (CardAnimation.comicDamage > 0) {
-            for (const id of CardAnimation.active_card_object_ids) {
-                if (!hits.has(id)) hits.set(id, CardAnimation.comicDamage)
-            }
-        }
-        CardAnimation.comicDamage = 0
-        if (!UI.hold_ctrl) {
-            for (const [id, amount] of hits) {
-                const card = Cards.getCard(id), div = Cards.getDiv(id)
-                if (card?.is_face_up && card.is_in_play && div) showComicHit(div, amount)
-            }
-        }
         if( CardAnimation.animation_name == '' ) {
             return
         }

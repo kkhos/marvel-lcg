@@ -269,6 +269,7 @@ class SenderUnit:
             self.value: Final = value
             super().__init__(trigger=trigger, pre_message=pre_message)
             text = TransText("{trigger} lost {value}{symbol}", trigger=trigger, value=value, symbol=Symbol.health)
+            self.world.render.RecordComicDamage(trigger.card.object_id, value)
             self.Present(text, "hit_heavy" if value >= 4 else "damage", trigger)
             # self.TriggerOnEvent(OnEvent.Health)
 

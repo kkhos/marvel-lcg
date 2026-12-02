@@ -63,3 +63,4 @@ class WorldDescriptor:
     # player_id: int = field(default=0)
     # Other
     active_card_ids: List[int] = field(default_factory=lambda: [])
+    recent_damage: List[Dict[str, int]] = field(default_factory=list)

@@ -22,10 +22,18 @@ class WorldRender:
         self.prompt: str = ""
         self.last_prompt: str = ""
         self.last_render_id: int = 0
+        # Presentation-only events retained across skipped client frames.
+        self.recent_damage: List[Dict[str, int]] = []
 
         self.debug_message: str = ""
         self.descriptor = WorldDescriptor()
         self.last_round_id: int = 0
+
+    def RecordComicDamage(self, target_id: int, amount: int) -> None:
+        if amount <= 0 or self.world.is_game_over or self.world.controller_manager.skip.is_skipping:
+            return
+        self.recent_damage.append({"render_id": self.last_render_id + 1, "target_id": target_id, "amount": amount})
+        self.recent_damage = self.recent_damage[-32:]
 
     def PresentForceNoWait(self, is_update: bool=True) -> None:
         skip = self.world.controller_manager.skip.is_skipping
@@ -57,6 +65,7 @@ class WorldRender:
 
         # Comment out this to render the game while testing, but it is VERY slow
         if skip:
+            self.recent_damage.clear()
             from game.test import Test
             if Test.IsInTesting():
                 return

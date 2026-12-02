@@ -541,59 +541,41 @@ class MobileRegression(unittest.TestCase):
         self.start_game()
         self.wait_hand_images()
         result=self.page.evaluate("""async version => {
-            const suffix='?v='+version;
-            const {comicDamageAmount,comicHitLabel,showComicHit}=await import('/public/js/marvel/mobile-comic-hit.js'+suffix);
-            const {CardAnimation}=await import('/public/js/marvel/card_animation.js'+suffix);
-            const {Cards}=await import('/public/js/marvel/cards.js'+suffix);
+            const {ComicDamageCursor,comicHitLabel,showComicHit}=await import('/public/js/marvel/mobile-comic-hit.js?v='+version);
+            const cursor=new ComicDamageCursor();
+            const hit={render_id:67,target_id:54,amount:8};
+            const next={render_id:110,target_id:1,amount:2};
+            const initial=cursor.consume(65,[]);
+            const skipped=cursor.consume(71,[hit,hit]);
+            const duplicate=cursor.consume(71,[hit]);
+            const enemy=cursor.consume(116,[hit,next]);
+            const rewind=cursor.consume(64,[hit]);
+            const replay=cursor.consume(65,[]);
+            cursor.reset();
+            const baseline=cursor.consume(119,[hit,next]);
             const card=[...document.querySelectorAll('#area-villain .card[data-id]')].find(c=>!c.classList.contains('hide')&&c.getBoundingClientRect().width>0);
             if(!card)throw new Error('Missing visible villain');
-            const id=Number(card.dataset.id);
-            if(!Cards.getCard(id)?.is_face_up)throw new Error('Expected face-up villain');
-            const oldIds=CardAnimation.active_card_object_ids;
-            const oldName=CardAnimation.animation_name;
-            const sample=n=>'[(42,EncounterVillain) Villain] lost '+n+'♡';
-            const labels=[0,1,2,3,4,5,20].map(comicHitLabel);
-            const amounts=[comicDamageAmount('AfterUnitLossHealth',sample(5)),
-                comicDamageAmount('WhenUnitWouldTakeDamage',sample(5)),
-                comicDamageAmount('AfterUnitLossHealth','bad data'),
-                comicDamageAmount('AfterUnitLossHealth',sample(0))];
-            const capture=()=>[...document.querySelectorAll('.mobile-comic-hit')].map(n=>({
+            const labels=[0,1,2,3,4,5,8].map(comicHitLabel);
+            for(const n of [2,4,8])showComicHit(card,n);
+            const all=[...document.querySelectorAll('.mobile-comic-hit')].map(n=>({
                 label:n.querySelector('text').textContent,damage:n.dataset.damage,
-                pointer:getComputedStyle(n).pointerEvents,
-                svg:!!n.querySelector('svg'),width:n.getBoundingClientRect().width}));
-            try{
-                CardAnimation.active_card_object_ids=[id];
-                CardAnimation.setEvent('AfterUnitLossHealth',sample(2));
-                CardAnimation.showEvent();
-                const first=capture();
-                CardAnimation.showEvent();
-                const repeated=capture();
-                // A real numeric health delta must still display even if
-                // the normal animation was cleared and the log is localized.
-                CardAnimation.cleanEvent();
-                CardAnimation.recordComicHealthLoss(id,3);
-                CardAnimation.showEvent();
-                CardAnimation.setEvent('AfterUnitLossHealth',sample(1));
-                CardAnimation.recordComicHealthLoss(id,5);
-                CardAnimation.showEvent();
-                const all=capture();
-                const zero=showComicHit(card,0)===null;
-                await new Promise(r=>setTimeout(r,1150));
-                const cleaned=capture().length;
-                return {labels,amounts,first,repeated,all,zero,cleaned};
-            }finally{
-                document.querySelectorAll('.mobile-comic-hit').forEach(n=>n.remove());
-                CardAnimation.cleanEvent();CardAnimation.animation_name=oldName;
-                CardAnimation.active_card_object_ids=oldIds;
-            }
+                pointer:getComputedStyle(n).pointerEvents,z:getComputedStyle(n).zIndex,
+                width:n.getBoundingClientRect().width}));
+            const zero=showComicHit(card,0)===null;
+            const fallback=!!showComicHit(null,8,card.getBoundingClientRect());
+            await new Promise(r=>setTimeout(r,1200));
+            return {labels,initial,skipped,duplicate,enemy,rewind,replay,baseline,all,zero,fallback,
+                cleaned:document.querySelectorAll('.mobile-comic-hit').length};
         }""",self.version)
         self.assertEqual(result["labels"],["","POW!","POW!","BAM!","BAM!","KA-BOOM!","KA-BOOM!"])
-        self.assertEqual(result["amounts"],[5,0,0,0])
-        self.assertEqual([x["label"] for x in result["first"]],["POW!"])
-        self.assertEqual(len(result["repeated"]),1)
+        self.assertEqual(result["skipped"],[{"render_id":67,"target_id":54,"amount":8}])
+        self.assertEqual(result["enemy"],[{"render_id":110,"target_id":1,"amount":2}])
+        for key in ["initial","duplicate","rewind","replay","baseline"]:
+            self.assertEqual(result[key],[])
         self.assertEqual([x["label"] for x in result["all"]],["POW!","BAM!","KA-BOOM!"])
-        self.assertTrue(all(x["pointer"]=="none" and x["svg"] and x["width"]>0 for x in result["all"]))
+        self.assertTrue(all(x["pointer"]=="none" and x["z"]=="1000" and x["width"]>0 for x in result["all"]))
         self.assertTrue(result["zero"])
+        self.assertTrue(result["fallback"])
         self.assertEqual(result["cleaned"],0)
         self.assertEqual(self.errors,[])
 

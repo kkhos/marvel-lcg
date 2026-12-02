@@ -3,6 +3,7 @@ import { koStatusCard, koGeneratedCard } from './ko-status.js';
 import { koTraitLabel } from './ko-traits.js';
 import { MobileCardFocus } from './mobile-card-focus.js';
 import { DiagnosticReport } from './diagnostic-report.js';
+import { showComicHit } from './mobile-comic-hit.js';
 import { Cards } from './cards.js';
 import { Game } from './game.js';
 import { ClassName } from './class_name.js';
@@ -446,6 +447,19 @@ export class TouchControls {
             document.body.append(sidebarHandle, settings);
             settings.append(header, sidebar);
             sidebar.prepend(DiagnosticReport.button());
+            const comicTest=document.createElement('button');
+            comicTest.type='button';comicTest.className='button';comicTest.id='mobile-comic-test';
+            comicTest.textContent='공격 이펙트 테스트';
+            comicTest.onclick=()=>{
+                settings.close();
+                for (const [i,amount] of [2,4,8].entries()) window.setTimeout(()=>{
+                    const card=[...document.querySelectorAll<HTMLElement>('#area-villain .card:not(.hide):not(.facedown)')]
+                        .find(e=>e.getBoundingClientRect().width>0);
+                    const node=showComicHit(card??null,amount,new DOMRect(innerWidth/2-40,innerHeight/2-40,80,80));
+                    DiagnosticReport.recordComic({test:true,amount,result:node?'shown':'not-shown'});
+                },i*1050);
+            };
+            sidebar.prepend(comicTest);
             sidebar.append(MobileCardFocus.toggleButton());
             sidebarHandle.setAttribute('role', 'button');
             sidebarHandle.setAttribute('tabindex', '0');

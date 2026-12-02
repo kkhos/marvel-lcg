@@ -18,6 +18,7 @@ import { FullSearchPresentation } from './full_search_presentation.js'
 import { MobileForecast } from './mobile-forecast.js'
 import { MobileCardFocus } from './mobile-card-focus.js'
 import { DiagnosticReport } from './diagnostic-report.js'
+import { ComicDamageCursor, showComicHit } from './mobile-comic-hit.js'
 import { askSummary } from './mobile-prompt.js'
 
 function showRes() {
@@ -37,6 +38,7 @@ export class Client {
     private static last_notify_id = 0
     private static first_start_ui  = true
     private static disconnected = false
+    private static comicCursor = new ComicDamageCursor()
 
     static ws = class WebSocketHandler {
         static ws: WebSocket | null = null;
@@ -285,6 +287,7 @@ export class Client {
             // Game.setGameOver(false)
             console.log("forced_on_player", Game.forced_on_player, UI.last_game_id)
             Client.last_turn_id = -2
+            Client.comicCursor.reset()
             Game.forced_on_player = -1
             UI.global_first_create = true
             if( Game.world_descriptor ) {
@@ -419,6 +422,18 @@ export class Client {
         const data = await response.json();
 
         DiagnosticReport.recordWorld(data)
+        // The raw world holds a bounded history of confirmed HP-loss events.
+        // Consume once per render, even if the server advances past that frame.
+        const comicHits = Client.comicCursor.consume(data.render_id, data.recent_damage)
+        const previousRects = new Map<number, DOMRect>()
+        for (const hit of comicHits) {
+            const div = Cards.getDiv(hit.target_id)
+            if (div?.isConnected && !div.classList.contains('hide') && !div.classList.contains('facedown')) {
+                const rect = div.getBoundingClientRect()
+                if (rect.width && rect.height && rect.right>0 && rect.bottom>0 && rect.left<innerWidth && rect.top<innerHeight)
+                    previousRects.set(hit.target_id,rect)
+            }
+        }
         Game.world_descriptor = new WorldDescriptor(data)
         MobileForecast.update(Game.world_descriptor)
         console.log("world_state render_id:", Game.world_descriptor.render_id)
@@ -595,6 +610,16 @@ export class Client {
                 CardAnimation.active_card_object_ids = Game.world_descriptor.active_card_ids
                 // card
                 Cards.render.update(Game.world_descriptor)
+                if (document.body.classList.contains('mobile-layout')) {
+                    for (const hit of comicHits) {
+                        const target = Cards.getCard(hit.target_id)
+                        const div = target?.is_in_play && target.is_face_up ? Cards.getDiv(hit.target_id) : undefined
+                        const node = showComicHit(div ?? null, hit.amount, previousRects.get(hit.target_id))
+                        DiagnosticReport.recordComic({render:hit.render_id,target:hit.target_id,amount:hit.amount,
+                            result:node?'shown':'not-shown',cardPresent:!!div,
+                            previousRect:previousRects.has(hit.target_id),disabled:new URLSearchParams(location.search).has('disable_animations')})
+                    }
+                }
 
                 UI.setPhaseText(Game.world_descriptor.phase)
                 showRes()
