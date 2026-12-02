@@ -537,6 +537,44 @@ class MobileRegression(unittest.TestCase):
         self.assertTrue(result["cleared"])
         self.assertEqual(self.errors,[])
 
+    def test_mobile_discard_confirmation_visibility(self):
+        self.start_game()
+        self.wait_hand_images()
+        result=self.page.evaluate("""async () => {
+            const {Effect}=await import('/public/js/marvel/effect.js');
+            const {EffectDescriptor}=await import('/public/js/marvel/data.js');
+            const {SelectStep}=await import('/public/js/marvel/select.js');
+            const {BtnOk}=await import('/public/js/marvel/btn_ok.js');
+            const ids=[...document.querySelectorAll('#player-all-hand-cards > .card:not(.hide)[data-id]')]
+                .map(c=>Number(c.dataset.id)).slice(0,3);
+            if(ids.length!==3)throw new Error('Need three hand cards for discard regression');
+            const before=Effect.select_effect_obj,step=SelectStep.getStep();
+            const ok=BtnOk.btn_ok_div,end=BtnOk.btn_end_div;
+            const read=()=>({visible:ok.getBoundingClientRect().width>0&&getComputedStyle(ok).visibility==='visible',
+                disabled:ok.disabled,label:ok.textContent.trim(),cancelDisabled:end.disabled});
+            try {
+                Effect.select_effect_obj=new EffectDescriptor({id:999999,name:'End_Phase',
+                    bind_id:ids[0],failure_reason:'',target_num_range:[2,3],all_legal_targets:ids,select_rule:''});
+                const states=[];
+                for(const n of [0,1,2,3,1]){
+                    Effect.select_effect_obj.selected_targets=ids.slice(0,n);
+                    SelectStep.setTargets(true);
+                    states.push(read());
+                }
+                SelectStep.setCard();
+                const cardStep=read();
+                return {states,cardStep};
+            } finally {
+                Effect.select_effect_obj=before;SelectStep.restoreStep(step);Effect.updateHighLight();
+            }
+        }""")
+        self.assertEqual([s["visible"] for s in result["states"]],[True]*5)
+        self.assertEqual([s["disabled"] for s in result["states"]],[True,True,False,False,True])
+        self.assertTrue(all(s["label"] for s in result["states"]))
+        self.assertTrue(all(s["cancelDisabled"] for s in result["states"]))
+        self.assertFalse(result["cardStep"]["visible"])
+        self.assertEqual(self.errors,[])
+
     def test_mobile_long_ability_choices(self):
         self.start_game()
         self.page.evaluate("""async () => {

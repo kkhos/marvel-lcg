@@ -226,6 +226,18 @@ body.mobile-layout #mobile-action-confirm > .button {
 }
 body.mobile-layout #mobile-action-confirm > .button br { display: none; }
 body.mobile-layout #mobile-action-confirm > .button:disabled { display: none; }
+/* A selection step must not look like a dead end when its minimum has
+   not been reached. Keep the original, genuinely disabled OK button visible.
+   Disabled End/Cancel (e.g. mandatory hand-size discard) stays hidden. */
+body.mobile-layout:is([data-selection-step="target"],[data-selection-step="cost"]) #mobile-action-confirm > #btn-ok:disabled {
+    display: inline-flex;
+    visibility: visible;
+    background: #34443d !important;
+    color: #9aaea1 !important;
+    border-color: #52675b;
+    opacity: .85;
+    pointer-events: none;
+}
 body.mobile-layout > #right-side-bar-handle {
     top: calc(var(--mobile-vp-top) + var(--mobile-vp-height) - 44px);
     left: calc(var(--mobile-vp-left) + var(--mobile-vp-width) - 70px);

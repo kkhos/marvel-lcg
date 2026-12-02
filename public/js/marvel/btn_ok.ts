@@ -135,6 +135,14 @@ export class BtnOk
         }
 
         BtnOk.btn_ok_div.disabled = true
+        // The mobile rail keeps OK visible during target/payment selection.
+        // Give it a stable label even before the first valid selection, and
+        // clear the previous action's overpayment style.
+        if (document.body.classList.contains('mobile-layout') &&
+            (SelectStep.isTargets() || SelectStep.isCost())) {
+            BtnOk.btn_ok_div.innerHTML = koLabel("OK")
+            BtnOk.btn_ok_div.classList.remove("overpay")
+        }
         BtnOk.btn_end_div.innerHTML = koLabel(text)
     }
 }
