@@ -83,6 +83,7 @@ export class CardAnimation
 {
     static animation_name = ""
     private static comicDamage = 0
+    private static comicHealthLoss = new Map<number, number>()
     static active_card_object_ids: number[] = []
     
     private static has_anime = 0
@@ -92,6 +93,7 @@ export class CardAnimation
 
     static reset() {
         CardAnimation.comicDamage = 0
+        CardAnimation.comicHealthLoss.clear()
         document.querySelectorAll(".mobile-comic-hit").forEach(node=>node.remove())
         CardAnimation.animation_name = ""
         CardAnimation.has_anime = 0
@@ -122,7 +124,14 @@ export class CardAnimation
         }
     }
 
+    /** Called by the existing health delta renderer, before scene layout. */
+    static recordComicHealthLoss(id: number, amount: number) {
+        if (Number.isSafeInteger(amount) && amount > 0)
+            CardAnimation.comicHealthLoss.set(id, amount)
+    }
+
     static setAnimeTimeInit() {
+        CardAnimation.comicHealthLoss.clear()
         CardAnimation.has_max_anime_time = 240
         CardAnimation.anime_start_time = Date.now();
     }
@@ -193,6 +202,23 @@ export class CardAnimation
     ////////////////////////////////////////////////////////////////////////////////
     //
     static showEvent() {
+        // Real health deltas take precedence over the optional English log
+        // parser. Keep effects independent of the old event animation switch
+        // (which is cleared while the game asks the player a question).
+        const hits = new Map(CardAnimation.comicHealthLoss)
+        CardAnimation.comicHealthLoss.clear()
+        if (CardAnimation.comicDamage > 0) {
+            for (const id of CardAnimation.active_card_object_ids) {
+                if (!hits.has(id)) hits.set(id, CardAnimation.comicDamage)
+            }
+        }
+        CardAnimation.comicDamage = 0
+        if (!UI.hold_ctrl) {
+            for (const [id, amount] of hits) {
+                const card = Cards.getCard(id), div = Cards.getDiv(id)
+                if (card?.is_face_up && card.is_in_play && div) showComicHit(div, amount)
+            }
+        }
         if( CardAnimation.animation_name == '' ) {
             return
         }
@@ -325,17 +351,10 @@ export class CardAnimation
             }
         }
         else if( CardAnimation.animation_name == "damage" ) {
-            // Consume the confirmed amount once; layout redraws must not
-            // replay the burst. Keep existing damage number/shock unchanged.
-            const amount = CardAnimation.comicDamage
-            CardAnimation.comicDamage = 0
             for( const id of new Set(active_card_object_ids) ) {
                 const card_div = Cards.getDiv(id)
                 if (!card_div?.querySelector('.face')) continue
                 animation_damage(card_div)
-                if (amount > 0 && !UI.hold_ctrl && Cards.getCard(id)?.is_face_up) {
-                    showComicHit(card_div, amount)
-                }
             }
         }
         else if( CardAnimation.animation_name == "gain_status" ) {

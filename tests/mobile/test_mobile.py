@@ -568,10 +568,17 @@ class MobileRegression(unittest.TestCase):
                 const first=capture();
                 CardAnimation.showEvent();
                 const repeated=capture();
-                for(const n of [3,5])showComicHit(card,n);
+                // A real numeric health delta must still display even if
+                // the normal animation was cleared and the log is localized.
+                CardAnimation.cleanEvent();
+                CardAnimation.recordComicHealthLoss(id,3);
+                CardAnimation.showEvent();
+                CardAnimation.setEvent('AfterUnitLossHealth',sample(1));
+                CardAnimation.recordComicHealthLoss(id,5);
+                CardAnimation.showEvent();
                 const all=capture();
                 const zero=showComicHit(card,0)===null;
-                await new Promise(r=>setTimeout(r,850));
+                await new Promise(r=>setTimeout(r,1150));
                 const cleaned=capture().length;
                 return {labels,amounts,first,repeated,all,zero,cleaned};
             }finally{

@@ -71,6 +71,6 @@ export function showComicHit(card: HTMLElement, amount: number): HTMLElement | n
     for (let i=0; i<existing.length-5; i++) existing[i].remove();
     document.body.append(burst);
     burst.addEventListener('animationend',()=>burst.remove(),{once:true});
-    window.setTimeout(()=>burst.remove(),700);
+    window.setTimeout(()=>burst.remove(),1000);
     return burst;
 }

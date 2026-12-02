@@ -920,6 +920,15 @@ class CardRender {
                                     class_name = [key]
                                 }
                                 change_value(card_div, the_value, class_name)
+                                // Use the same numeric delta as the visible HP
+                                // change. No dependency on translated prompt text.
+                                if (key === 'health' && the_value < 0 &&
+                                    card.is_face_up && card.is_in_play && !flip &&
+                                    old_parent === parent_element &&
+                                    (Game.world_descriptor?.event_name === 'AfterUnitLossHealth' ||
+                                     ['damage','hit_heavy'].includes(Game.world_descriptor?.sound_name || ''))) {
+                                    CardAnimation.recordComicHealthLoss(object_id, -the_value)
+                                }
                             }
                         }
                     }
