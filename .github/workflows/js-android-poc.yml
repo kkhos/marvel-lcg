@@ -12,7 +12,7 @@ jobs:
   build:
     if: github.ref == 'refs/heads/mobile/js-android-poc'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,7 +59,28 @@ jobs:
           "$tools/aapt" dump badging "$apk" | grep -F "package: name='io.github.kkhos.marvelchampionsjs'"
           "$tools/apksigner" verify --verbose "$apk"
           mkdir -p dist
-          cp "$apk" dist/marvel-champions-js-0.1.8-android-poc2.apk
+          cp "$apk" dist/marvel-champions-js-0.1.8-android-poc3.apk
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Launch APK on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash mobile/js-android/tests/launch-smoke.sh
+      - name: Upload launch diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: marvel-js-launch-diagnostics
+          path: mobile/js-android/test-results/
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: marvel-champions-js-android-poc

@@ -38,12 +38,27 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        immersive();
-        if (ZipInstaller.installed(gameDir())) openGameSafely(); else showInstaller();
+        // First render a native screen. Do not construct WebView, inspect its
+        // provider, or request immersive insets during Activity creation.
+        android.util.Log.i("MarvelJS","Native Activity onCreate");
+        installCrashRecorder();
+        try {
+            showInstaller();
+            android.util.Log.i("MarvelJS","Native launcher content installed");
+        } catch (RuntimeException | LinkageError error) {
+            record("Native startup: "+android.util.Log.getStackTraceString(error));
+            TextView fallback=new TextView(this);
+            fallback.setText("마블 챔피언스 JS\n시작 화면 오류\n"+error.toString());
+            fallback.setTextIsSelectable(true);
+            fallback.setPadding(24,24,24,24);
+            setContentView(fallback);
+        }
     }
 
     private void immersive() {
+        // Leave the native launcher and file picker in normal system UI.
+        if (web==null || isFinishing() || isDestroyed()) return;
+        try {
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             WindowInsetsController c = getWindow().getInsetsController();
             if (c != null) {
@@ -54,12 +69,34 @@ public final class MainActivity extends Activity {
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN |
             View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE |
             View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        } catch (RuntimeException | LinkageError e) {
+            record("Immersive mode unavailable: "+e.toString());
+        }
     }
     @Override public void onWindowFocusChanged(boolean focus) { super.onWindowFocusChanged(focus); if (focus) immersive(); }
     @Override public void onConfigurationChanged(Configuration config) { super.onConfigurationChanged(config); immersive(); }
 
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
+    private void installCrashRecorder() {
+        final File crash=new File(getFilesDir(),"last-startup-error.txt");
+        final Thread.UncaughtExceptionHandler previous=Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread,error)->{
+            try (PrintWriter out=new PrintWriter(crash,"UTF-8")) {
+                out.println("Android "+android.os.Build.VERSION.RELEASE);
+                out.println(thread.getName());
+                error.printStackTrace(out);
+            } catch (Exception ignored) {}
+            if(previous!=null)previous.uncaughtException(thread,error);
+            else android.os.Process.killProcess(android.os.Process.myPid());
+        });
+    }
+    private void copyReport(String report) {
+        android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+        if(clipboard!=null)clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Marvel JS startup",report));
+        Toast.makeText(this,"오류 정보를 복사했습니다.",Toast.LENGTH_SHORT).show();
+    }
     private void showInstaller() {
+        final boolean installed=ZipInstaller.installed(gameDir());
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL); panel.setGravity(Gravity.CENTER);
         panel.setPadding(dp(24),dp(24),dp(24),dp(24));
@@ -68,19 +105,47 @@ public final class MainActivity extends Activity {
         title.setText("마블 챔피언스 JS"); title.setTextSize(26); title.setTextColor(0xffffd23f);
         panel.addView(title);
         status = new TextView(this);
-        status.setText("원본 0.1.8 ZIP을 한 번 설치하세요.\n설치 후에는 인터넷 없이 플레이할 수 있습니다.\n약 500MB 이상의 여유 공간을 권장합니다.");
+        status.setText(installed?"원본 설치 완료 · 게임 시작 버튼을 누르세요.":"원본 0.1.8 ZIP을 한 번 설치하세요.\n설치 후에는 인터넷 없이 플레이할 수 있습니다.\n약 500MB 이상의 여유 공간을 권장합니다.");
         status.setTextColor(Color.WHITE); status.setGravity(Gravity.CENTER);
         status.setPadding(0,dp(16),0,dp(16));
         panel.addView(status);
         importButton = new Button(this);
-        importButton.setText("원본 ZIP 선택");
+        importButton.setText(installed?"게임 시작":"원본 ZIP 선택");
         importButton.setOnClickListener(v -> {
+            if(installed) {
+                importButton.setEnabled(false);
+                // This runs after the native launcher has visibly opened.
+                openGameSafely();
+                return;
+            }
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             i.setType("*/*"); i.addCategory(Intent.CATEGORY_OPENABLE);
             try { startActivityForResult(i,PICK_ZIP); }
             catch (Exception e) { status.setText("파일 선택기를 열 수 없습니다."); }
         });
         panel.addView(importButton);
+        Button diagnostic = new Button(this);
+        diagnostic.setText("시작 진단 복사");
+        diagnostic.setOnClickListener(v->{
+            String report="Marvel JS "+BuildConfig.VERSION_NAME+" / Android "+android.os.Build.VERSION.RELEASE+
+                "\nNative launcher OK / ZIP installed: "+installed+"\n";
+            try {
+                if(android.os.Build.VERSION.SDK_INT>=26) {
+                    android.content.pm.PackageInfo provider=WebView.getCurrentWebViewPackage();
+                    report+="WebView: "+(provider==null?"not available":provider.packageName+" "+provider.versionName)+"\n";
+                }
+            } catch (RuntimeException | LinkageError e) { report+="WebView provider: "+e.toString()+"\n"; }
+            File crash=new File(getFilesDir(),"last-startup-error.txt");
+            if(crash.isFile()) {
+                try (BufferedReader r=new BufferedReader(new InputStreamReader(new FileInputStream(crash),StandardCharsets.UTF_8))) {
+                    String line;int count=0;
+                    while((line=r.readLine())!=null&&count++<100)report+=line+"\n";
+                } catch(IOException e){report+=e.toString();}
+            }
+            synchronized(this){report+=bootLog.toString();}
+            copyReport(report);
+        });
+        panel.addView(diagnostic);
         ScrollView scroll = new ScrollView(this); scroll.setFillViewport(true); scroll.addView(panel);
         setContentView(scroll);
     }
@@ -101,7 +166,7 @@ public final class MainActivity extends Activity {
             runOnUiThread(() -> {
                 importing = false;
                 if (isFinishing() || isDestroyed()) return;
-                if (ZipInstaller.installed(gameDir())) openGameSafely();
+                if (ZipInstaller.installed(gameDir())) showInstaller();
                 else { status.setText("설치 실패: " + error); importButton.setEnabled(true); }
             });
         });
@@ -161,8 +226,8 @@ public final class MainActivity extends Activity {
     }
     private void openGameSafely() {
         try { openGame(); }
-        catch (RuntimeException error) {
-            record("WebView startup: "+error.getClass().getSimpleName()+": "+error.getMessage());
+        catch (RuntimeException | LinkageError error) {
+            record("WebView startup: "+android.util.Log.getStackTraceString(error));
             showBootError("게임 화면을 시작하지 못했습니다.");
         }
     }
@@ -182,7 +247,7 @@ public final class MainActivity extends Activity {
                 Toast.makeText(this,"오류 정보를 복사했습니다.",Toast.LENGTH_SHORT).show();
                 bootErrorShown=false; showBootError(message);
             })
-            .setPositiveButton("다시 실행",(d,w)->recreate())
+            .setPositiveButton("시작 화면",(d,w)->recreate())
             .setNegativeButton("닫기",(d,w)->finish()).setCancelable(false).show();
     }
 
@@ -201,6 +266,7 @@ public final class MainActivity extends Activity {
 
     private void openGame() {
         bootReady=false;bootErrorShown=false;
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         record("Starting local game: "+HOME);
         web = new WebView(this);
         web.setBackgroundColor(Color.rgb(13,17,32));

@@ -24,3 +24,7 @@
 ## poc2 시작 오류 대응
 
 원본 ZIP SHA-256 및 구조를 재확인했다. HTTPS 가상 origin을 로드할 수 있게 WebView 설정을 명시하고 data/blob 이미지를 WebView 자체 처리로 돌린다. 로컬 JS 시작 확인, 로딩 화면, 오류 복사 및 재실행 기능을 추가했다. 실기기에서 보고된 시작 실패의 정확한 원인은 아직 로그가 없으므로 미확정이다. 패키지 ID와 저장 origin은 유지한다.
+
+## poc3 native launcher
+
+Always display a native launcher before constructing WebView. ZIP installation returns to the launcher, and game start is an explicit button. Keep system bars on the launcher; defer immersive mode to gameplay. Copyable native startup diagnostics include the WebView provider and previously recorded Java crash stack. Existing ZIP and game storage are preserved. CI now gates APK upload on a fresh install and launch plus a synthetic installed-game WebView startup on an API 35 emulator. The actual device-specific crash is not established until runtime evidence is available; fixture assets are not original game assets.
