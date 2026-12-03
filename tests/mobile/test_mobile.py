@@ -628,20 +628,41 @@ class MobileRegression(unittest.TestCase):
             return {id:o.id,choice_id:o.choice_id};
         }""")
         submit(change)
-        self.page.wait_for_function("""() => window.Effect?.response_json_ask?.event_name==='WhenPlayerInTurn' &&
-            window.Effect.response_json_ask.options.some(o=>o.name==='ATK'&&!o.failure_reason&&o.all_legal_targets.length)""",timeout=90000)
+        # Effect.GetDisplayName emits "Attack" for the internal ATK function.
+        # Require the hero face, not a stale alter-ego choice from the prior ask.
+        try:
+            self.page.wait_for_function("""() => window.Game?.world_descriptor?.players[0]?.area_hero.some(c=>c.card_type==='Hero'&&c.is_face_up) &&
+                window.Effect?.response_json_ask?.event_name==='WhenPlayerInTurn' &&
+                window.Effect.response_json_ask.options.some(o=>o.name==='Attack'&&!o.failure_reason&&o.all_legal_targets.length)""",timeout=90000)
+        except Exception:
+            print("Live attack prompt:",self.page.evaluate("""() => ({
+                event:window.Effect?.response_json_ask?.event_name,
+                options:window.Effect?.response_json_ask?.options?.map(o=>({name:o.name,bind:o.bind_id,reason:o.failure_reason,targets:o.all_legal_targets})),
+                hero:window.Game?.world_descriptor?.players[0]?.area_hero?.map(c=>({id:c.object_id,type:c.card_type,face:c.is_face_up})),
+                render:window.Game?.world_descriptor?.render_id
+            })"""),flush=True)
+            raise
         attack=self.page.evaluate("""() => {
-            const villain=window.Game.world_descriptor.area_villain.find(c=>c.card_type==='EncounterVillain');
-            const hero=window.Game.world_descriptor.players[0].area_hero.find(c=>c.card_type==='Hero');
-            const o=window.Effect.response_json_ask.options.find(x=>x.name==='ATK'&&!x.failure_reason&&
+            const villain=window.Game.world_descriptor.area_villain.find(c=>c.card_type==='EncounterVillain'&&c.is_face_up);
+            const hero=window.Game.world_descriptor.players[0].area_hero.find(c=>c.card_type==='Hero'&&c.is_face_up);
+            const o=window.Effect.response_json_ask.options.find(x=>x.name==='Attack'&&!x.failure_reason&&
                 x.bind_id===hero.object_id&&x.all_legal_targets.includes(villain.object_id));
             if(!o)throw new Error('No legal hero attack against Rhino');
             return {id:o.id,choice_id:o.choice_id,targets:[villain.object_id],health:villain.info.health,amount:hero.info.attack};
         }""")
         submit(attack)
-        self.page.wait_for_function("""a => window.Game.world_descriptor.area_villain.some(c=>
-            c.object_id===a.targets[0]&&c.info.health===a.health-a.amount) &&
-            window.__realComicHits.some(h=>h.amount===a.amount)""",arg=attack,timeout=90000)
+        try:
+            self.page.wait_for_function("""a => window.Game.world_descriptor.area_villain.some(c=>
+                c.object_id===a.targets[0]&&c.info.health===a.health-a.amount) &&
+                window.__realComicHits.some(h=>h.amount===a.amount)""",arg=attack,timeout=90000)
+        except Exception:
+            print("Live attack result:",self.page.evaluate("""async a => {
+                const raw=await fetch('/get_world?p=0').then(r=>r.json());
+                return {expected:a,render:raw.render_id,event:raw.event_name,
+                    stream:raw.recent_damage,actual:raw.area_villain?.map(c=>({id:c.id,health:c.info?.health})),
+                    hits:window.__realComicHits};
+            }""",attack),flush=True)
+            raise
         self.assertTrue(self.page.evaluate("""a => window.__realComicHits.some(h=>h.amount===a.amount&&
             h.text===(a.amount>=5?'KA-BOOM!':a.amount>=3?'BAM!':'POW!'))""",attack))
         self.assertEqual(self.errors,[])
