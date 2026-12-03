@@ -37,7 +37,8 @@ export class DiagnosticReport {
         this.world=this.bounded(world,450000);
         this.ask=null;
         const w=world as {phase?:string;render_id?:number;round_id?:number;event_name?:string;recent_damage?:unknown};
-        this.record('world',{phase:w.phase,render:w.render_id,round:w.round_id,event:w.event_name});
+        this.record('world',{phase:w.phase,render:w.render_id,round:w.round_id,event:w.event_name,
+            damageStream:Array.isArray(w.recent_damage)?w.recent_damage.length:null});
     }
     static recordAsk(ask:unknown) {
         this.ask=this.bounded(ask,160000);

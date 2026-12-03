@@ -541,7 +541,7 @@ class MobileRegression(unittest.TestCase):
         self.start_game()
         self.wait_hand_images()
         result=self.page.evaluate("""async version => {
-            const {ComicDamageCursor,comicHitLabel,showComicHit}=await import('/public/js/marvel/mobile-comic-hit.js?v='+version);
+            const {ComicDamageCursor,ComicWorldTracker,comicHitLabel,showComicHit}=await import('/public/js/marvel/mobile-comic-hit.js?v='+version);
             const cursor=new ComicDamageCursor();
             const hit={render_id:67,target_id:54,amount:8};
             const next={render_id:110,target_id:1,amount:2};
@@ -553,6 +553,17 @@ class MobileRegression(unittest.TestCase):
             const replay=cursor.consume(65,[]);
             cursor.reset();
             const baseline=cursor.consume(119,[hit,next]);
+            const tracker=new ComicWorldTracker();
+            const world=(r,hp,event='',stream=[])=>({render_id:r,event_name:event,active_card_ids:[54],
+                recent_damage:stream,area_villain:[{id:54,card_id:'01113',card_type:'EncounterVillain',is_face_up:true,info:{health:hp}}],players:[]});
+            tracker.consume(world(65,12,'WhenUnitWouldTakeDamage'));
+            const pending=tracker.consume(world(66,12,'WhenUnitLossHealth'));
+            const fallbackHit=tracker.consume(world(67,4,'AfterUnitLossHealth'));
+            const late=tracker.consume(world(68,4,'',[hit]));
+            tracker.consume(world(69,4,'WhenUnitWouldTakeDamage'));
+            const prevented=tracker.consume(world(70,4,'AfterDamageBePrevented'));
+            const healed=tracker.consume(world(71,6,'AfterUnitHealHealth'));
+            const rewound=tracker.consume(world(61,12,''));
             const card=[...document.querySelectorAll('#area-villain .card[data-id]')].find(c=>!c.classList.contains('hide')&&c.getBoundingClientRect().width>0);
             if(!card)throw new Error('Missing visible villain');
             const labels=[0,1,2,3,4,5,8].map(comicHitLabel);
@@ -564,12 +575,15 @@ class MobileRegression(unittest.TestCase):
             const zero=showComicHit(card,0)===null;
             const fallback=!!showComicHit(null,8,card.getBoundingClientRect());
             await new Promise(r=>setTimeout(r,1200));
-            return {labels,initial,skipped,duplicate,enemy,rewind,replay,baseline,all,zero,fallback,
+            return {labels,initial,skipped,duplicate,enemy,rewind,replay,baseline,all,zero,fallback,pending,fallbackHit,late,prevented,healed,rewound,
                 cleaned:document.querySelectorAll('.mobile-comic-hit').length};
         }""",self.version)
         self.assertEqual(result["labels"],["","POW!","POW!","BAM!","BAM!","KA-BOOM!","KA-BOOM!"])
         self.assertEqual(result["skipped"],[{"render_id":67,"target_id":54,"amount":8}])
         self.assertEqual(result["enemy"],[{"render_id":110,"target_id":1,"amount":2}])
+        self.assertEqual(result["fallbackHit"],[{"render_id":67,"target_id":54,"amount":8,"source":"health"}])
+        for key in ["pending","late","prevented","healed","rewound"]:
+            self.assertEqual(result[key],[])
         for key in ["initial","duplicate","rewind","replay","baseline"]:
             self.assertEqual(result[key],[])
         self.assertEqual([x["label"] for x in result["all"]],["POW!","BAM!","KA-BOOM!"])
@@ -577,6 +591,59 @@ class MobileRegression(unittest.TestCase):
         self.assertTrue(result["zero"])
         self.assertTrue(result["fallback"])
         self.assertEqual(result["cleaned"],0)
+        self.assertEqual(self.errors,[])
+
+    def test_mobile_comic_real_attack(self):
+        self.start_game()
+        self.wait_hand_images()
+        # Observe the live production overlay, not a direct showComicHit call.
+        self.page.evaluate("""() => {
+            window.__realComicHits=[];
+            new MutationObserver(records=>{
+                for(const r of records)for(const n of r.addedNodes)
+                    if(n instanceof HTMLElement && n.classList.contains('mobile-comic-hit'))
+                        window.__realComicHits.push({amount:Number(n.dataset.damage),text:n.textContent});
+            }).observe(document.body,{childList:true});
+        }""")
+        # Submit the actual legal mulligan option with no discarded cards.
+        self.page.wait_for_function("""() => window.Effect?.response_json_ask?.options?.some(o=>
+            !o.failure_reason && o.target_num_range[0]===0)""")
+        def submit(option):
+            response=self.page.evaluate("""async option => {
+                const response=await fetch('/post?p=0&show_deck_during_full_search=0',{
+                    method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},
+                    body:JSON.stringify({id:option.choice_id||option.id,targets:option.targets||[],resources:[]})});
+                return response.status;
+            }""",option)
+            self.assertEqual(response,200)
+        mulligan=self.page.evaluate("""() => {
+            const o=window.Effect.response_json_ask.options.find(x=>!x.failure_reason&&x.target_num_range[0]===0);
+            return {id:o.id,choice_id:o.choice_id};
+        }""")
+        submit(mulligan)
+        self.page.wait_for_function("""() => window.Effect?.response_json_ask?.event_name==='WhenPlayerInTurn' &&
+            window.Effect.response_json_ask.options.some(o=>o.name==='Change_Form'&&!o.failure_reason)""",timeout=90000)
+        change=self.page.evaluate("""() => {
+            const o=window.Effect.response_json_ask.options.find(x=>x.name==='Change_Form'&&!x.failure_reason);
+            return {id:o.id,choice_id:o.choice_id};
+        }""")
+        submit(change)
+        self.page.wait_for_function("""() => window.Effect?.response_json_ask?.event_name==='WhenPlayerInTurn' &&
+            window.Effect.response_json_ask.options.some(o=>o.name==='ATK'&&!o.failure_reason&&o.all_legal_targets.length)""",timeout=90000)
+        attack=self.page.evaluate("""() => {
+            const villain=window.Game.world_descriptor.area_villain.find(c=>c.card_type==='EncounterVillain');
+            const hero=window.Game.world_descriptor.players[0].area_hero.find(c=>c.card_type==='Hero');
+            const o=window.Effect.response_json_ask.options.find(x=>x.name==='ATK'&&!x.failure_reason&&
+                x.bind_id===hero.object_id&&x.all_legal_targets.includes(villain.object_id));
+            if(!o)throw new Error('No legal hero attack against Rhino');
+            return {id:o.id,choice_id:o.choice_id,targets:[villain.object_id],health:villain.info.health,amount:hero.info.attack};
+        }""")
+        submit(attack)
+        self.page.wait_for_function("""a => window.Game.world_descriptor.area_villain.some(c=>
+            c.object_id===a.targets[0]&&c.info.health===a.health-a.amount) &&
+            window.__realComicHits.some(h=>h.amount===a.amount)""",arg=attack,timeout=90000)
+        self.assertTrue(self.page.evaluate("""a => window.__realComicHits.some(h=>h.amount===a.amount&&
+            h.text===(a.amount>=5?'KA-BOOM!':a.amount>=3?'BAM!':'POW!'))""",attack))
         self.assertEqual(self.errors,[])
 
     def test_mobile_discard_confirmation_visibility(self):

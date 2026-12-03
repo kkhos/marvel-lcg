@@ -18,7 +18,7 @@ import { FullSearchPresentation } from './full_search_presentation.js'
 import { MobileForecast } from './mobile-forecast.js'
 import { MobileCardFocus } from './mobile-card-focus.js'
 import { DiagnosticReport } from './diagnostic-report.js'
-import { ComicDamageCursor, showComicHit } from './mobile-comic-hit.js'
+import { ComicWorldTracker, comicPublicUnits, showComicHit } from './mobile-comic-hit.js'
 import { askSummary } from './mobile-prompt.js'
 
 function showRes() {
@@ -38,7 +38,7 @@ export class Client {
     private static last_notify_id = 0
     private static first_start_ui  = true
     private static disconnected = false
-    private static comicCursor = new ComicDamageCursor()
+    private static comicCursor = new ComicWorldTracker()
 
     static ws = class WebSocketHandler {
         static ws: WebSocket | null = null;
@@ -288,6 +288,7 @@ export class Client {
             console.log("forced_on_player", Game.forced_on_player, UI.last_game_id)
             Client.last_turn_id = -2
             Client.comicCursor.reset()
+            document.querySelectorAll('.mobile-comic-hit').forEach(node=>node.remove())
             Game.forced_on_player = -1
             UI.global_first_create = true
             if( Game.world_descriptor ) {
@@ -424,8 +425,14 @@ export class Client {
         DiagnosticReport.recordWorld(data)
         // The raw world holds a bounded history of confirmed HP-loss events.
         // Consume once per render, even if the server advances past that frame.
-        const comicHits = Client.comicCursor.consume(data.render_id, data.recent_damage)
+        const comicHits = Client.comicCursor.consume(data)
+        const currentUnits=comicPublicUnits(data)
         const previousRects = new Map<number, DOMRect>()
+        if(document.body.classList.contains('mobile-layout') &&
+            (comicHits.length || data.event_name==='AfterUnitLossHealth' || data.event_name==='WhenUnitWouldTakeDamage' || data.event_name==='WhenUnitLossHealth')) {
+            DiagnosticReport.recordComic({stage:'received',render:data.render_id,event:data.event_name,
+                active:data.active_card_ids,stream:Array.isArray(data.recent_damage)?data.recent_damage.slice(-4):null,hits:comicHits})
+        }
         for (const hit of comicHits) {
             const div = Cards.getDiv(hit.target_id)
             if (div?.isConnected && !div.classList.contains('hide') && !div.classList.contains('facedown')) {
@@ -611,13 +618,30 @@ export class Client {
                 // card
                 Cards.render.update(Game.world_descriptor)
                 if (document.body.classList.contains('mobile-layout')) {
+                    const gameId=UI.last_game_id
                     for (const hit of comicHits) {
-                        const target = Cards.getCard(hit.target_id)
-                        const div = target?.is_in_play && target.is_face_up ? Cards.getDiv(hit.target_id) : undefined
-                        const node = showComicHit(div ?? null, hit.amount, previousRects.get(hit.target_id))
-                        DiagnosticReport.recordComic({render:hit.render_id,target:hit.target_id,amount:hit.amount,
-                            result:node?'shown':'not-shown',cardPresent:!!div,
-                            previousRect:previousRects.has(hit.target_id),disabled:new URLSearchParams(location.search).has('disable_animations')})
+                        // Let the current board finish layout; the burst is
+                        // independent of card transforms and input timing.
+                        requestAnimationFrame(()=>{
+                            if(UI.last_game_id!==gameId)return
+                            try {
+                                const target = Cards.getCard(hit.target_id)
+                                const div = target?.is_in_play && target.is_face_up ? Cards.getDiv(hit.target_id) : undefined
+                                const actual=[...document.querySelectorAll<HTMLElement>('.card[data-id]')]
+                                    .find(e=>Number(e.dataset.id)===hit.target_id&&!e.classList.contains('hide')&&
+                                        !e.classList.contains('facedown')&&e.getBoundingClientRect().width>0)
+                                const known=currentUnits.has(hit.target_id)
+                                const fallback=previousRects.get(hit.target_id) ??
+                                    (known?new DOMRect(innerWidth/2-40,innerHeight/2-40,80,80):undefined)
+                                const node = showComicHit(div ?? actual ?? null, hit.amount, fallback)
+                                DiagnosticReport.recordComic({stage:'display',render:hit.render_id,target:hit.target_id,
+                                    amount:hit.amount,source:hit.source,result:node?'shown':'not-shown',cardPresent:!!(div??actual),
+                                    previousRect:previousRects.has(hit.target_id),known,hidden:document.hidden,
+                                    disabled:new URLSearchParams(location.search).has('disable_animations')})
+                            } catch(error) {
+                                DiagnosticReport.recordComic({stage:'display-error',target:hit.target_id,error:String(error)})
+                            }
+                        })
                     }
                 }
 

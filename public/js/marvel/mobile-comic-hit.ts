@@ -24,6 +24,82 @@ export class ComicDamageCursor {
     }
 }
 
+type PublicUnit = {id:number; card_id:string; health:number};
+export function comicPublicUnits(world:any): Map<number,PublicUnit> {
+    const units=new Map<number,PublicUnit>();
+    const add=(cards:any)=>{
+        if(!Array.isArray(cards))return;
+        for(const card of cards) {
+            if(card?.is_face_up!==true || !['Hero','AlterEgo','Ally','Minion','EncounterVillain'].includes(card.card_type) ||
+               !Number.isSafeInteger(card.id) || !Number.isFinite(card.info?.health))continue;
+            units.set(card.id,{id:card.id,card_id:card.card_id,health:card.info.health});
+        }
+    };
+    add(world?.area_villain);
+    for(const player of world?.players??[]) {
+        add(player.area_hero);add(player.allies);add(player.engaged_enemies);
+    }
+    return units;
+}
+
+/** Confirmed structured events are authoritative. When a legacy/mixed bundle
+ * omits them, use real HP loss in a damage-resolution window, not proposed damage.
+ * Initial sync, undo, healing, form changes and fully prevented damage are silent. */
+export class ComicWorldTracker {
+    private cursor=new ComicDamageCursor();
+    private lastRender:number|null=null;
+    private units=new Map<number,PublicUnit>();
+    private pending=new Map<number,{render:number;health:number;card_id:string}>();
+    private fallbackHits=new Map<number,{render:number;amount:number}>();
+    reset(){this.cursor.reset();this.lastRender=null;this.units.clear();this.pending.clear();this.fallbackHits.clear();}
+    consume(world:any): (ComicDamage & {source:'stream'|'health'})[] {
+        const render=world?.render_id;
+        if(!Number.isSafeInteger(render))return [];
+        const current=comicPublicUnits(world), previous=this.lastRender;
+        if(previous!==null && render===previous)return [];
+        const stream=this.cursor.consume(render,world.recent_damage);
+        const result:(ComicDamage & {source:'stream'|'health'})[]=stream.filter(e=>{
+            const prior=this.fallbackHits.get(e.target_id);
+            if(prior && prior.amount===e.amount && e.render_id<=prior.render+1 && e.render_id>=prior.render-1){this.fallbackHits.delete(e.target_id);return false;}
+            return true;
+        }).map(e=>({...e,source:'stream'}));
+        if(previous===null || render<previous) {
+            this.pending.clear();this.fallbackHits.clear();
+            this.units=current;this.lastRender=render;
+            return [];
+        }
+        for(const hit of stream)this.pending.delete(hit.target_id);
+        const event=String(world.event_name??'');
+        const active=Array.isArray(world.active_card_ids)?world.active_card_ids:[];
+        // A pending target is only a hint. Its HP must actually decrease.
+        if(['WhenUnitWouldTakeDamage','WhenUnitLossHealth'].includes(event)){
+            const id=Number(active[0]),unit=current.get(id);
+            if(unit && !this.pending.has(id))this.pending.set(id,{render,health:unit.health,card_id:unit.card_id});
+        }
+        const confirmed=event==='AfterUnitLossHealth'||['damage','hit_heavy'].includes(world.sound_name);
+        for(const [id,unit] of current) {
+            if(stream.some(e=>e.target_id===id))continue;
+            const old=this.units.get(id), hint=this.pending.get(id);
+            const before=hint?.card_id===unit.card_id?hint.health:old?.card_id===unit.card_id?old.health:undefined;
+            const amount=before===undefined?0:before-unit.health;
+            if(Number.isSafeInteger(amount)&&amount>0 &&
+                ((confirmed&&active.includes(id)) || (hint && render-hint.render<=16))) {
+                result.push({render_id:render,target_id:id,amount,source:'health'});
+                this.pending.delete(id);this.fallbackHits.set(id,{render,amount});
+            }
+        }
+        for(const [id,hit] of this.fallbackHits)if(render-hit.render>2)this.fallbackHits.delete(id);
+        for(const [id,hint] of this.pending) {
+            const unit=current.get(id);
+            if(!unit || unit.card_id!==hint.card_id || render-hint.render>16 ||
+                ['AfterUnitTookDamage','AfterUnitDefeatedUnit','AfterDamageBePrevented','PlayerOnEvent_Text'].includes(event))
+                this.pending.delete(id);
+        }
+        this.units=current;this.lastRender=render;
+        return result;
+    }
+}
+
 export function comicHitLabel(amount: number): string {
     if (!Number.isSafeInteger(amount) || amount < 1) return '';
     return amount >= 5 ? 'KA-BOOM!' : amount >= 3 ? 'BAM!' : 'POW!';

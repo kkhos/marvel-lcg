@@ -89,7 +89,6 @@ export class CardAnimation
     private static anime_start_time = 240
 
     static reset() {
-        document.querySelectorAll(".mobile-comic-hit").forEach(node=>node.remove())
         CardAnimation.animation_name = ""
         CardAnimation.has_anime = 0
         CardAnimation.active_card_object_ids = []
