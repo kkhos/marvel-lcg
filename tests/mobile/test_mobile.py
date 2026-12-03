@@ -574,9 +574,28 @@ class MobileRegression(unittest.TestCase):
                 width:n.getBoundingClientRect().width}));
             const zero=showComicHit(card,0)===null;
             const fallback=!!showComicHit(null,8,card.getBoundingClientRect());
+            // Stable viewport-space fixtures avoid transformed scene geometry
+            // and transient animation transforms when checking the anchor.
+            const vw=document.documentElement.clientWidth, vh=document.documentElement.clientHeight;
+            const fixture=new DOMRect(vw/2-100,vh/2,100,120);
+            const geometry=(r,n)=>{
+                const hit=showComicHit(null,n,r);
+                if(!hit)throw new Error('Missing fixture hit');
+                const x=parseFloat(hit.style.left),y=parseFloat(hit.style.top);
+                const w=parseFloat(hit.style.width),h=parseFloat(hit.style.height);
+                hit.remove();
+                return {x,y,w,h};
+            };
+            const tiers=[2,4,8].map(n=>geometry(fixture,n));
+            const edge=geometry(new DOMRect(vw-40,0,40,70),8);
+            const upperRight=tiers.every(p=>p.x>fixture.right && p.y>=fixture.top &&
+                p.y<fixture.top+fixture.height/2 && p.x-p.w/2<fixture.right);
+            const edgeSafe=edge.x-edge.w/2>=0 && edge.x+edge.w/2<=vw &&
+                edge.y-edge.h/2>=0 && edge.y+edge.h/2<=vh;
+            const tierSizes=tiers[0].w<tiers[1].w && tiers[1].w<tiers[2].w;
             await new Promise(r=>setTimeout(r,1200));
             return {labels,initial,skipped,duplicate,enemy,rewind,replay,baseline,all,zero,fallback,pending,fallbackHit,late,prevented,healed,rewound,
-                cleaned:document.querySelectorAll('.mobile-comic-hit').length};
+                upperRight,edgeSafe,tierSizes,cleaned:document.querySelectorAll('.mobile-comic-hit').length};
         }""",self.version)
         self.assertEqual(result["labels"],["","POW!","POW!","BAM!","BAM!","KA-BOOM!","KA-BOOM!"])
         self.assertEqual(result["skipped"],[{"render_id":67,"target_id":54,"amount":8}])
@@ -590,6 +609,9 @@ class MobileRegression(unittest.TestCase):
         self.assertTrue(all(x["pointer"]=="none" and x["z"]=="1000" and x["width"]>0 for x in result["all"]))
         self.assertTrue(result["zero"])
         self.assertTrue(result["fallback"])
+        self.assertTrue(result["upperRight"])
+        self.assertTrue(result["edgeSafe"])
+        self.assertTrue(result["tierSizes"])
         self.assertEqual(result["cleaned"],0)
         self.assertEqual(self.errors,[])
 
@@ -804,12 +826,14 @@ class MobileRegression(unittest.TestCase):
         self.page.evaluate("() => window.choiceTest.render(Array.from({length:14},(_,i)=>'능력 '+i))")
         expect(popup).to_be_visible()
         self.assertTrue(popup.locator(".mac-list").evaluate("el => el.scrollHeight > el.clientHeight"))
-        # Falling back must leave every original choice available, not pass.
-        popup.locator(".mac-fallback").tap()
-        expect(popup).to_be_hidden()
-        expect(self.page.locator("#option-buttons")).to_be_visible()
+        # No manual fallback button; all original actions remain reachable
+        # through the scrollable popup, including the last offscreen option.
+        expect(popup.locator(".mac-fallback")).to_have_count(0)
+        expect(popup.locator(".mac-option")).to_have_count(14)
         self.assertEqual(self.page.evaluate("window.choiceTest.clicks"),1)
-        self.page.locator("#option-buttons > button").first.tap()
+        popup.locator(".mac-option").last.scroll_into_view_if_needed()
+        popup.locator(".mac-option").last.tap()
+        expect(popup).to_be_hidden()
         self.assertEqual(self.page.evaluate("window.choiceTest.clicks"),2)
         self.page.evaluate("document.getElementById('option-buttons').replaceChildren()")
         expect(popup).to_be_hidden()

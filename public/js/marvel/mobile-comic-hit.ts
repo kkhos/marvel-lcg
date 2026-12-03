@@ -122,12 +122,16 @@ export function showComicHit(card: HTMLElement | null, amount: number, fallbackR
 
     // The scene is transformed/scaled; anchor in viewport coordinates instead
     // of changing any card transform, selection class or engine timer.
-    const width = Math.min(vw - 16, Math.max(112, Math.min(amount >= 5 ? 192 : 156, rect.width * (amount >= 5 ? 1.7 : 1.45))));
+    const [minWidth, maxWidth, scale] = amount >= 5 ? [120, 192, 1.7]
+        : amount >= 3 ? [104, 156, 1.45] : [90, 132, 1.25];
+    const width = Math.min(vw * .7, vh * .9, Math.max(minWidth, Math.min(maxWidth, rect.width * scale)));
     const height = width * 120 / 224;
-    if (width <= 0 || height > vh) return null;
-    const x = Math.max(width / 2 + 6, Math.min(vw - width / 2 - 6, rect.left + rect.width / 2));
-    // Keep the existing health delta at the card center; burst above it.
-    const y = Math.max(height / 2 + 6, Math.min(vh - height / 2 - 6, rect.top + rect.height * .27));
+    if (width <= 0 || height <= 0) return null;
+    // Straddle the target's upper-right corner, leaving the center and
+    // lower card text clear. Allow room for the pop, rotation and drift.
+    const padX = width * .63 + 8, padY = height * .73 + 8;
+    const x = Math.max(padX, Math.min(vw - padX, rect.right + width * .08));
+    const y = Math.max(padY, Math.min(vh - padY, rect.top + height * .18));
     const burst = document.createElement('div');
     burst.className = 'mobile-comic-hit';
     burst.dataset.damage = String(amount);

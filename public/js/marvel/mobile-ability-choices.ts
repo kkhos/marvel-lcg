@@ -44,12 +44,7 @@ export class MobileAbilityChoices {
         this.cancelButton.type = 'button';
         this.cancelButton.className = 'mac-cancel';
         this.cancelButton.onclick = () => this.requestCancel();
-        const fallback = document.createElement('button');
-        fallback.type = 'button';
-        fallback.className = 'mac-fallback';
-        fallback.textContent = '기존 선택 버튼으로 보기';
-        fallback.onclick = () => this.useInline('manual fallback');
-        dialog.append(heading, this.hint, this.list, this.cancelButton, fallback);
+        dialog.append(heading, this.hint, this.list, this.cancelButton);
         // Never dismiss the mandatory choice by Escape or tapping the backdrop.
         dialog.addEventListener('cancel', e => {
             e.preventDefault();
