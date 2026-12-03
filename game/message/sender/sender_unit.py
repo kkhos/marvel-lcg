@@ -269,7 +269,15 @@ class SenderUnit:
             self.value: Final = value
             super().__init__(trigger=trigger, pre_message=pre_message)
             text = TransText("{trigger} lost {value}{symbol}", trigger=trigger, value=value, symbol=Symbol.health)
-            self.world.render.RecordComicDamage(trigger.card.object_id, value)
+            # Visual-only extension: an older renderer or a failed optional
+            # animation must never abort health loss / consequential damage.
+            try:
+                record = getattr(self.world.render, "RecordComicDamage", None)
+                if callable(record):
+                    record(trigger.card.object_id, value)
+            except Exception:
+                import logging
+                logging.getLogger(__name__).exception("Optional comic damage recording failed")
             self.Present(text, "hit_heavy" if value >= 4 else "damage", trigger)
             # self.TriggerOnEvent(OnEvent.Health)
 

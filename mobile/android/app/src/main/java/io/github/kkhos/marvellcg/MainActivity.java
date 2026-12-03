@@ -377,20 +377,7 @@ public class MainActivity extends Activity {
             ZipEntry entry;
             byte[] buf = new byte[65536];
             while ((entry = zip.getNextEntry()) != null) {
-                if (uiOnly && !entry.getName().startsWith("public/")
-                        && !entry.getName().equals("engine/device/web/server/server_new_game.py")
-                        && !entry.getName().equals("engine/device/web/server/server_get.py")
-                        && !entry.getName().equals("engine/device/web/server/server_files.py")
-                        && !entry.getName().equals("engine/network/net_lib.py")
-                        && !entry.getName().equals("engine/network/web_server.py")
-                        && !entry.getName().startsWith("assets/sounds/")
-                        && !entry.getName().equals("game/message/message.py")
-                        && !entry.getName().equals("game/message/sender/sender_card.py")
-                        && !entry.getName().equals("game/message/sender/sender_damage.py")
-                        && !entry.getName().equals("game/message/sender/sender_enemy.py")
-                        && !entry.getName().equals("game/message/sender/sender_round.py")
-                        && !entry.getName().equals("game/message/sender/sender_scheme.py")
-                        && !entry.getName().equals("game/message/sender/sender_unit.py")) {
+                if (uiOnly && !BundleUpdatePolicy.shouldRefresh(entry.getName())) {
                     zip.closeEntry();
                     continue;
                 }
@@ -404,6 +391,18 @@ public class MainActivity extends Activity {
                     try (OutputStream stream = new FileOutputStream(out)) {
                         int count;
                         while ((count = zip.read(buf)) != -1) stream.write(buf, 0, count);
+                    }
+                    // Remove cached bytecode for refreshed Python source so an
+                    // update cannot continue to import the previous module.
+                    if (out.getName().endsWith(".py")) {
+                        File cache = new File(parent, "__pycache__");
+                        String stem = out.getName().substring(0, out.getName().length()-3);
+                        File[] stale = cache.listFiles((dir, name) -> name.startsWith(stem + ".") && name.endsWith(".pyc"));
+                        if (stale != null) for (File file : stale) {
+                            if (!file.delete()) throw new IOException("Cannot refresh Python cache: " + file);
+                        }
+                        File legacy = new File(parent, out.getName()+"c");
+                        if (legacy.isFile() && !legacy.delete()) throw new IOException("Cannot refresh Python cache: " + legacy);
                     }
                 }
                 zip.closeEntry();

@@ -60,6 +60,8 @@ jobs:
           python -m pip install -r mobile/android/requirements-mobile.txt playwright==1.51.0
           python -m playwright install --with-deps chromium
           npx --yes --package typescript@5.9.3 tsc -p public/js/tsconfig.json
+      - name: Exercise real engine damage regression
+        run: python -m unittest unit_test.test_bulletproof_belle_boost_damage
       - name: Run mobile-only UI tests
         shell: bash
         run: |
@@ -156,6 +158,14 @@ jobs:
             fi
             sleep $((attempt * 20))
           done
+      - name: Verify existing-install refresh policy and APK damage modules
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bundle-policy"
+          javac -d "$RUNNER_TEMP/bundle-policy" mobile/android/app/src/main/java/io/github/kkhos/marvellcg/BundleUpdatePolicy.java mobile/android/tests/BundleUpdatePolicyTest.java
+          java -cp "$RUNNER_TEMP/bundle-policy" io.github.kkhos.marvellcg.BundleUpdatePolicyTest
+          python mobile/android/tests/verify_comic_bundle.py
       - name: Verify bundled splash assets
         run: |
           python -c 'import zipfile,struct,hashlib; z=zipfile.ZipFile("mobile/android/app/build/outputs/apk/debug/app-debug.apk"); p=z.read("assets/splash/champions.png"); assert struct.unpack(">II",p[16:24])==(804,435); assert hashlib.sha256(p).hexdigest()=="490c4c9672cb57fe0e15201096a68aac25bd8c2bbe1703b8e9b2007676d945e2"; import io; d=z.read("assets/splash/doom.webp"); game=zipfile.ZipFile(io.BytesIO(z.read("assets/game.zip"))); assert d==game.read("public/images/home/doom.webp"); print("High-resolution logo and shared offline background verified")'

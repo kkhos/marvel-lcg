@@ -53,7 +53,7 @@ class ToDescriptor:
         world_descriptor.sound_name = sound_name
 
         world_descriptor.active_card_ids = world.render.last_active_card_ids
-        world_descriptor.recent_damage = list(world.render.recent_damage)
+        world_descriptor.recent_damage = list(getattr(world.render, "recent_damage", []))
 
         world_descriptor.players = []
         for player in world.const_seat_order_players:
