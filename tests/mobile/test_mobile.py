@@ -1490,13 +1490,22 @@ class MobileRegression(unittest.TestCase):
         self.assertIn("System.getenv('GITHUB_RUN_ATTEMPT')",gradle)
         self.assertGreaterEqual(int(re.search(r'versionCode\s+(\d+)',gradle).group(1)),96)
         self.assertIn('oldUiMarkers',source)
-        self.assertIn('!entry.getName().startsWith("assets/sounds/")',source)
-        self.assertIn('game/message/message.py',source)
+        policy=(root/'mobile/android/app/src/main/java/io/github/kkhos/marvellcg/BundleUpdatePolicy.java').read_text(encoding='utf-8')
+        # The unpacker delegates its allowlist to the shared policy. Assert
+        # both delegation and inclusion of every member of the damage stream.
+        self.assertIn('uiOnly && !BundleUpdatePolicy.shouldRefresh(entry.getName())',source)
+        self.assertIn('path.startsWith("assets/sounds/")',policy)
+        self.assertIn('path.startsWith("public/")',policy)
+        for path in ('game/message/message.py',
+                     'engine/device/web/server/server_get.py',
+                     'game/world/world_render.py',
+                     'game/render/descriptor/world.py',
+                     'game/render/to_descriptor.py'):
+            self.assertIn(f'case "{path}":',policy)
         for sender in ('card','damage','enemy','round','scheme','unit'):
-            self.assertIn(f'game/message/sender/sender_{sender}.py',source)
+            self.assertIn(f'case "game/message/sender/sender_{sender}.py":',policy)
         self.assertIn('buildConfig true',gradle)
-        self.assertIn('engine/device/web/server/server_get.py',source)
-        self.assertIn('!entry.getName().startsWith("public/")',source)
+        self.assertIn('new File(parent, "__pycache__")',source)
 
     def test_deck_editor_no_null_growth(self):
         self.goto("/deck")
