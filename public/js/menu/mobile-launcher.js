@@ -5,6 +5,12 @@
   const fields=[q('#set-images')?.closest('fieldset'),q('#split-scenario-selector'),q('#encounter-sets')?.closest('fieldset')?.parentElement,q('#modular-sets')?.closest('fieldset')?.parentElement,q('#heroes-1')?.closest('fieldset'),q('#game-start')];
   if(fields.some(f=>f?.tagName!=='FIELDSET'))return;
   const [sc,split,standard,modular,hero,game]=fields;
+  const params=new URLSearchParams(location.search);
+  const campaignEntry=params.get('campaign')==='rise_of_red_skull';
+  const campaignPack='4. The Rise of Red Skull';
+  const campaignStages=['crossbones','absorbing_man','taskmaster','zola','red_skull'];
+  const requestedStage=campaignStages.includes(params.get('scenario'))?params.get('scenario'):'crossbones';
+  let campaignInitialized=false;
   const shell=el('main','ml-shell'),header=el('header','ml-header'),title=el('h1'),steps=el('span','ml-steps'),body=el('div','ml-body'),foot=el('footer','ml-footer'),msg=el('span','ml-muted');
   let stage=0,slot=1,selected=null,loaded=false,kind='starter',catalogReady=!!window.setupCatalogReady;
   const back=button('‹ 이전',()=>{if(preview.open){preview.close();return;}if(stage)go(stage-1);else if(history.length>1)history.back();else location.assign('/');});
@@ -100,7 +106,7 @@
   },true);
 
   function image(img,id){if(id){img.hidden=false;const name=get_name(id);if(img.getAttribute('src')!==name){img.classList.remove('ml-landscape-art','ml-legacy-sideways');img.src=name;}watchArt(img);}else{img.hidden=true;img.removeAttribute('src');}}
-  function filter(){const term=search.value.trim().toLowerCase();document.querySelectorAll('#set-images>.set').forEach(p=>{p.classList.toggle('ml-filter',!!term&&!((p.dataset.package||'').toLowerCase().includes(term)||[...p.querySelectorAll('button[data-scenario]')].some(b=>(b.title+' '+b.value).toLowerCase().includes(term))));});document.querySelectorAll('#set-content button[data-scenario]').forEach(b=>{b.classList.toggle('ml-filter',!!term&&!(q('#set-images>.set.click')?.dataset.package||'').toLowerCase().includes(term)&&!(b.title+' '+b.value).toLowerCase().includes(term));});}
+  function filter(){const term=search.value.trim().toLowerCase();document.querySelectorAll('#set-images>.set').forEach(p=>{p.classList.toggle('ml-filter',(campaignEntry&&p.dataset.package!==campaignPack)||!!term&&!((p.dataset.package||'').toLowerCase().includes(term)||[...p.querySelectorAll('button[data-scenario]')].some(b=>(b.title+' '+b.value).toLowerCase().includes(term))));});document.querySelectorAll('#set-content button[data-scenario]').forEach(b=>{b.classList.toggle('ml-filter',!!term&&!(q('#set-images>.set.click')?.dataset.package||'').toLowerCase().includes(term)&&!(b.title+' '+b.value).toLowerCase().includes(term));});}
   function annotate(){document.querySelectorAll('#set-content button[data-scenario],#split-scenarios button[data-scenario]').forEach(b=>{try{const d=JSON.parse(b.dataset.scenario);b.dataset.caption=d.name||b.value;b.dataset.mode=d.expert?'전문가':'일반';b.setAttribute('aria-label',b.dataset.caption+' '+b.dataset.mode);}catch{}});addPreviewIcons();filter();}
   search.oninput=filter;
   const hleft=el('div','ml-scroll'),hright=el('aside','ml-scroll ml-detail'),hsearch=el('input','ml-search');hsearch.type='search';hsearch.placeholder='히어로 / 덱 검색';
@@ -206,6 +212,32 @@
     pages[0].append(campaign);
   }
   moveOption(pages[0],q('#campaign_log'),null,null);
+  const campaignLogButton=button('캠페인 기록지',()=>{
+    selectSettingsTab(0);settingsDialog.showModal();
+    const log=q('#campaign_log');if(log){log.open=true;log.scrollIntoView({block:'start'});}
+  });
+  campaignLogButton.id='ml-campaign-log';campaignLogButton.hidden=!campaignEntry;
+  if(campaignEntry){advanced.prepend(campaignLogButton);summary.prepend(el('p','ml-muted','레드 스컬의 부상 · 보상 및 이월 상태는 캠페인 기록지에서 직접 관리합니다.'));}
+  function syncCampaign(pack,active){
+    if(!campaignEntry)return true;
+    const selector=q('#campaign_selector');
+    if(!selector||pack?.dataset.package!==campaignPack||!active||
+       !campaignStages.includes(active.value.replace(/_expert$/,''))||
+       ![...selector.options].some(o=>o.value==='rise_of_red_skull'))return false;
+    if(selector.value!=='rise_of_red_skull'){
+      selector.value='rise_of_red_skull';selector.dispatchEvent(new Event('change',{bubbles:true}));
+    }
+    selector.disabled=true;
+    const labels={'Remaining hit points':'남은 체력','Obligations':'의무 카드','Tech Upgrade':'기술 업그레이드','tech upgrade removed from campaign':'기술 업그레이드 캠페인에서 제거','Basic Upgrade':'기본 업그레이드','Basic Condition replaced with Improved side':'기본 카드를 향상된 면으로 교체','Rescued Allies':'구출한 동료','Experimental Weapons added to encounter deck':'조우 덱에 추가된 실험용 무기','Number of delay counters on main scheme':'주요 음모의 지연 카운터 수','Players engaged with minions':'하수인과 교전한 플레이어','Allies removed from the campaign':'캠페인에서 제거한 동료'};
+    for(const row of document.querySelectorAll('#campaign_log_container tr')){
+      const field=row.querySelector('[data-key]'),cell=row.cells[0];
+      if(!field||!cell)continue;
+      const key=field.dataset.key,match=key.match(/^Player (\d+) (.+)$/);
+      const label=match?labels[match[2]]:labels[key];
+      if(label)cell.textContent=(match?'플레이어 '+match[1]+' · ':'')+label;
+    }
+    return true;
+  }
   moveOption(pages[0],q('#challenge'),null,'시나리오에서 활성화된 도전 과제입니다.');
   const rules=q('#rules');
   const ruleLabels={
@@ -267,7 +299,8 @@
     const active=q('#set-content button.click[data-scenario]');
     const pack=q('#set-images>.set.click');
     scenarioName.textContent=s?.name||active?.dataset.caption||active?.title||'시나리오를 선택하세요';
-    mode.textContent=s?(s.expert?'전문가 모드':'일반 모드')+(scenario?'':' · 주요 음모 선택 필요'):active?'선택 확인 중…':'확장팩과 빌런을 선택하세요.';
+    const campaignReady=syncCampaign(pack,active);
+    mode.textContent=s?(campaignEntry?'캠페인 · ':'')+(s.expert?'전문가 모드':'일반 모드')+(scenario?'':' · 주요 음모 선택 필요'):active?'선택 확인 중…':'확장팩과 빌런을 선택하세요.';
     mode.classList.toggle('ml-expert',!!s?.expert);
     scenarioPack.textContent=pack?.dataset.package||'';
     scenarioPack.hidden=!scenarioPack.textContent;
@@ -282,10 +315,12 @@
     finalCards.append(team,el('strong','ml-vs','VS'),enemy);
     finalInfo.textContent='조우 세트 '+document.querySelectorAll('#encounter-sets button.click,#modular-sets button.click').length+'개 · 플레이어 '+count+'명';
     refreshQuick();advancedButton.hidden=stage!==2;
-    next.disabled=difficultyBusy||(stage===0?!catalogReady||!scenario:!count||!scenario);
+    const selectedPreset=active?.dataset.scenario?JSON.parse(active.dataset.scenario):null;
+    const campaignValid=!campaignEntry||(campaignReady&&scenario&&selectedPreset?.name===scenario.name&&!!selectedPreset.expert===!!scenario.expert);
+    next.disabled=difficultyBusy||!campaignValid||(stage===0?!catalogReady||!scenario:!count||!scenario);
     msg.textContent=stage===0?(scenario?(scenario.name||active?.title||'시나리오 선택 완료')+' · '+(scenario.expert?'전문가 모드':'일반 모드'):catalogReady?'빌런과 난이도를 선택하세요.':'시나리오 불러오는 중…'):stage===1?'히어로와 덱을 선택하세요.':'선택한 구성으로 게임을 시작합니다.';
   }
-  function go(n){stage=n;panels.forEach((p,i)=>p.hidden=i!==n);title.textContent=['시나리오 선택','히어로 선택','게임 준비'][n];steps.textContent=(n+1)+' / 3';next.textContent=['히어로 선택 →','게임 준비 →','게임 시작'][n];if(n===1&&!loaded)load();refresh();}
+  function go(n){stage=n;panels.forEach((p,i)=>p.hidden=i!==n);title.textContent=(campaignEntry?'캠페인 · ':'')+['시나리오 선택','히어로 선택','게임 준비'][n];steps.textContent=(n+1)+' / 3';next.textContent=['히어로 선택 →','게임 준비 →','게임 시작'][n];if(n===1&&!loaded)load();refresh();}
   function render(){
     const term=hsearch.value.trim().toLowerCase(),list=records[kind].filter(r=>r.name.toLowerCase().includes(term));starter.classList.toggle('ml-active',kind==='starter');custom.classList.toggle('ml-active',kind==='custom');grid.replaceChildren();
     for(const r of list){const tile=button('',()=>{selected=r.data;hname.textContent=r.name;hinfo.textContent='플레이어 덱 '+selected.player_deck.length+'장';image(himage,selected.hero[0]);add.disabled=false;render();},'ml-tile'+(selected===r.data&&r.data?' ml-active':''));const img=el('img');img.alt='';img.loading='lazy';image(img,r.data?.hero?.[0]);tile.append(img,el('strong','',r.name));tile.disabled=!r.data;grid.append(tile);}
@@ -297,7 +332,20 @@
   const oldHero=SetHero;SetHero=function(...a){const r=oldHero.apply(this,a);queueMicrotask(refresh);return r;};
   const observer=new MutationObserver(()=>{annotate();refresh();});observer.observe(q('#set-content'),{childList:true,subtree:true});observer.observe(q('#split-scenarios'),{childList:true,subtree:true});observer.observe(q('#encounter-sets'),{childList:true,subtree:true});observer.observe(q('#modular-sets'),{childList:true,subtree:true});
   [left,right].forEach(x=>x.addEventListener('click',()=>queueMicrotask(refresh)));
-  function ready(){catalogReady=true;const sets=[...document.querySelectorAll('#set-images>.set:not(.disable)')];catalogStatus.textContent=sets.length?'확장팩을 선택한 다음 빌런 카드를 선택하세요.':'사용 가능한 시나리오가 없습니다.';if(!q('#set-images>.set.click')&&sets.length&&!scenario)sets[0].click();annotate();refresh();}
+  function ready(){
+    catalogReady=true;const sets=[...document.querySelectorAll('#set-images>.set:not(.disable)')];
+    catalogStatus.textContent=sets.length?'확장팩을 선택한 다음 빌런 카드를 선택하세요.':'사용 가능한 시나리오가 없습니다.';
+    if(campaignEntry){
+      catalogStatus.textContent='레드 스컬의 부상 · 시나리오 5종';
+      if(!campaignInitialized){
+        campaignInitialized=true;
+        const pack=sets.find(p=>p.dataset.package===campaignPack);
+        if(pack){pack.click();const stageButton=[...document.querySelectorAll('#set-content button[data-scenario]')].find(b=>b.value===requestedStage&&!b.disabled);stageButton?.click();}
+        else catalogStatus.textContent='캠페인 시나리오를 불러올 수 없습니다.';
+      }
+    }else if(!q('#set-images>.set.click')&&sets.length&&!scenario)sets[0].click();
+    annotate();refresh();
+  }
   function failed(){catalogStatus.textContent='시나리오 목록을 불러오지 못했습니다.';catalogStatus.append(button('다시 시도',()=>location.reload()));}
   window.addEventListener('setup-catalog-ready',ready);
   window.addEventListener('setup-catalog-error',failed);

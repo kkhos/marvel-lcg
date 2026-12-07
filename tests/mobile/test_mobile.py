@@ -106,6 +106,62 @@ class MobileRegression(unittest.TestCase):
         self.bounds(self.page.locator(".ml-footer .ml-primary"))
         return rhino
 
+    def test_mobile_red_skull_campaign_entry_and_log(self):
+        from urllib.parse import urlparse, parse_qs
+        self.goto("/main")
+        initial = self.context.request.get(BASE + "/get_campaign_settings").json()
+        self.assertNotIn("rise_of_red_skull", initial, "Do not overwrite a saved campaign")
+        def clear_test_log():
+            response = self.context.request.post(BASE + "/clear_campaign_settings", data={"campaign_id":"rise_of_red_skull"})
+            self.assertEqual(response.status,200)
+        # unittest cleanups run after context teardown; use try/finally here.
+        try:
+            self.page.get_by_role("button",name="캠페인",exact=True).tap()
+            menu = self.page.locator("#campaign-menu")
+            expect(menu).to_be_visible()
+            expect(menu.locator("[data-stage]")).to_have_count(5)
+            expect(menu.locator("#campaign-menu-status")).to_have_text("새 캠페인 · 저장된 기록지 없음")
+            menu.locator('[data-stage="crossbones"]').tap()
+            self.page.wait_for_function("""() => window.setupCatalogReady &&
+                document.querySelector('#campaign_selector').value==='rise_of_red_skull' &&
+                document.querySelector('#set-content button.click')?.value==='crossbones' &&
+                !document.querySelector('.ml-footer .ml-primary').disabled
+            """,timeout=90000)
+            expect(self.page.locator(".ml-header h1")).to_contain_text("캠페인")
+            expect(self.page.locator("#set-images > .set:visible")).to_have_count(1)
+            self.page.locator(".ml-footer .ml-primary").tap()
+            hero=self.page.locator(".ml-grid button.ml-tile:not([disabled])").filter(has_text=re.compile("Captain America",re.I)).first
+            expect(hero).to_be_visible(timeout=90000)
+            hero.tap()
+            self.page.get_by_role("button",name="플레이어 1에 추가",exact=True).tap()
+            self.page.locator(".ml-footer .ml-primary").tap()
+            self.page.locator("#ml-campaign-log").tap()
+            dialog=self.page.locator("#ml-advanced-dialog")
+            expect(dialog).to_be_visible()
+            expect(dialog.locator("#campaign_selector")).to_be_disabled()
+            health=dialog.locator('input[data-key="Player 1 Remaining hit points"]')
+            expect(health).to_be_visible()
+            health.fill("11")
+            with self.page.expect_response(lambda r: "/save_campaign_settings" in r.url and r.request.method=="POST") as saved:
+                dialog.locator("#save_campaign_log_button").tap()
+            self.assertEqual(saved.value.status,200)
+            expect(dialog.locator("#campaign_log_save_status")).to_have_text("캠페인 기록지가 저장되었습니다.")
+            self.assertEqual(self.context.request.get(BASE+"/get_campaign_settings").json()["rise_of_red_skull"]["Player 1 Remaining hit points"],"11")
+            dialog.get_by_role("button",name="닫기 ×").tap()
+            self.screenshot("campaign-ready")
+            with self.page.expect_response(lambda r: "/new?data=" in r.url,timeout=90000) as started:
+                self.page.locator(".ml-footer .ml-primary").tap()
+            self.assertEqual(started.value.status,200)
+            payload=json.loads(parse_qs(urlparse(started.value.url).query)["data"][0])
+            self.assertEqual(json.loads(payload["campaign_json"])["campaign_id"],"rise_of_red_skull")
+            self.assertEqual(payload["campaign_log"]["Player 1 Remaining hit points"],"11")
+            self.page.wait_for_function("""() => window.Game?.world_descriptor?.area_villain.some(c=>c.is_face_up) &&
+                window.Game.asking_players.length>0""",timeout=90000)
+            self.screenshot("campaign-crossbones")
+            self.assertEqual(self.errors,[])
+        finally:
+            clear_test_log()
+
     def test_home_menu_alignment(self):
         self.goto("/main")
         logo = self.page.locator(".brand-emblem")
@@ -127,7 +183,7 @@ class MobileRegression(unittest.TestCase):
         self.assertEqual(self.page.locator("body").evaluate(
             "(el) => getComputedStyle(el).getPropertyValue('--mc-accent').trim()"), "#2e6b57")
         buttons = self.page.locator(".main .custom-btn")
-        expect(buttons).to_have_count(8)
+        expect(buttons).to_have_count(9)
         for button in buttons.all():
             self.bounds(button)
             result = button.evaluate("""el => {

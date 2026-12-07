@@ -31,6 +31,7 @@
             <button class="custom-btn btn-3" onclick="Open('scene')">
                 <span>새 게임</span>
             </button>
+            <button id="campaign-menu-entry" class="custom-btn btn-3" hidden onclick="showCampaign()"><span>캠페인</span></button>
             <button class="custom-btn btn-3" onclick="showSaves()"><span>저장 게임</span></button>
             <button class="custom-btn btn-3" onclick="Open('replay')">
                 <span>리플레이</span>
@@ -111,6 +112,38 @@ function doReplay(file_name) {
 }
     </script>
 
+<dialog id="campaign-menu" aria-labelledby="campaign-menu-title">
+  <header><h2 id="campaign-menu-title">캠페인 · 레드 스컬의 부상</h2><button type="button" onclick="document.getElementById('campaign-menu').close()">닫기 ×</button></header>
+  <p id="campaign-menu-status" role="status">기록지를 불러오는 중…</p>
+  <p>시나리오를 순서대로 선택하세요. 캠페인 기록지는 다음 게임의 준비 화면에서 확인하고 수정할 수 있습니다.</p>
+  <div class="campaign-stage-list">
+    <button type="button" data-stage="crossbones">1 · Crossbones</button>
+    <button type="button" data-stage="absorbing_man">2 · Absorbing Man</button>
+    <button type="button" data-stage="taskmaster">3 · Taskmaster</button>
+    <button type="button" data-stage="zola">4 · Zola</button>
+    <button type="button" data-stage="red_skull">5 · Red Skull</button>
+  </div>
+  <p class="campaign-menu-note">현재는 시나리오와 보상 기록을 직접 선택합니다. 자동 클리어 기록·다음 단계 연결은 아직 지원하지 않습니다.</p>
+</dialog>
+<script>
+const campaignMenu=document.getElementById('campaign-menu');
+document.getElementById('campaign-menu-entry').hidden=
+    !/Android|iPhone|iPad/i.test(navigator.userAgent)&&!matchMedia('(pointer:coarse)').matches;
+for(const b of campaignMenu.querySelectorAll('[data-stage]')){
+    b.onclick=()=>Open('scene?campaign=rise_of_red_skull&scenario='+encodeURIComponent(b.dataset.stage));
+}
+async function showCampaign(){
+    if(!campaignMenu.open)campaignMenu.showModal();
+    const status=document.getElementById('campaign-menu-status');
+    status.textContent='기록지를 불러오는 중…';
+    try{
+        const response=await fetch('/get_campaign_settings',{cache:'no-store'});
+        if(!response.ok)throw Error('Campaign settings unavailable');
+        const log=(await response.json()).rise_of_red_skull;
+        status.textContent=log&&Object.keys(log).length?'저장된 기록지가 있습니다.':'새 캠페인 · 저장된 기록지 없음';
+    }catch(e){status.textContent='기록지 상태를 확인하지 못했습니다. 준비 화면에서 다시 확인하세요.';}
+}
+</script>
 <dialog id="saved-games" style="background:#172a23;color:white;border:1px solid #759b85;border-radius:12px;width:min(80vw,650px);max-height:85dvh;overflow:auto">
 <h2 style="margin:0 0 8px">저장 게임</h2><div id="save-list"></div>
 <section id="save-delete-confirm" hidden style="padding:12px;border:1px solid #c07782;border-radius:8px;background:#382333">
@@ -168,7 +201,7 @@ async function showSaves(){
   }
  }catch(e){status.textContent='저장 목록을 불러오지 못했습니다.';}
 }
-window.MarvelSetup={back:()=>{const d=document.getElementById('saved-games');if(d.open){if(!deletePanel.hidden){if(!deleteApply.disabled)cancelSaveDelete();return true;}d.close();return true;}return false;}};
+window.MarvelSetup={back:()=>{if(campaignMenu.open){campaignMenu.close();return true;}const d=document.getElementById('saved-games');if(d.open){if(!deletePanel.hidden){if(!deleteApply.disabled)cancelSaveDelete();return true;}d.close();return true;}return false;}};
 </script>
 <script type="module">
     // Android personal-use cache: fetch once without blocking the game launcher.
