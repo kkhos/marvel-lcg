@@ -3,6 +3,7 @@
 <html lang="en">
 
 <head>
+    <meta charset="UTF-8">
     <title>새 게임</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="stylesheet" href="/public/css/menu/style.css">
@@ -1541,7 +1542,8 @@ p:has(#timeout_text) {
                     }
                 }
 
-                document.addEventListener('DOMContentLoaded', loadCampaignSettings)
+                let campaignSettingsReady;
+                document.addEventListener('DOMContentLoaded', () => { campaignSettingsReady = loadCampaignSettings(); })
 
                 function readCampaignLog(campaign_id) {
                     if( !campaign_id ) {
@@ -1549,6 +1551,10 @@ p:has(#timeout_text) {
                     }
 
                     const jsonData = {}
+                    // Preserve mobile completion metadata across ordinary log
+                    // edits and scenario launches. Clear uses the existing endpoint.
+                    if(campaign_id === "rise_of_red_skull" && savedCampaignSettings[campaign_id]?._mobile_completed_stages)
+                        jsonData._mobile_completed_stages = savedCampaignSettings[campaign_id]._mobile_completed_stages;
                     const container = document.querySelector('#campaign_log_container')
                     const inputs = container.querySelectorAll('input[type="text"], input[type="number"], select')
                     inputs.forEach(input => {

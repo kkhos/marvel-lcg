@@ -53,6 +53,58 @@ class GameServerNewGame(GameServerBase):
         game.Restart(-1)
         return web.json_response({'result': 'New game created', 'game_id': game.session.game_id})
 
+    def _red_skull_victory(self, game_id):
+        game = self.game
+        if (type(game_id) is not int or game_id != game.session.game_id
+                or not game.world or not game.world.is_game_over
+                or game.world.game_over.is_game_exit_or_undo
+                or not game.world.game_over.players_won
+                or game.state.IsRunningNewGame()
+                or self.controller_manager.replay.is_replay
+                or not game.scene or "mode_campaign" not in game.scene.rules
+                or game.scene.campaign.campaign_id != "rise_of_red_skull"):
+            return None
+        stages = ("crossbones", "absorbing_man", "taskmaster", "zola", "red_skull")
+        names = ("Crossbones", "Absorbing Man", "Taskmaster", "Zola", "Red Skull")
+        if game.scene.campaign.name not in names:
+            return None
+        i = names.index(game.scene.campaign.name)
+        return stages, i
+
+    async def mobile_campaign_result(self, request: web.Request) -> web.Response:
+        from dataclasses import asdict
+        try:
+            game_id = int(request.query.get("game_id", "")) if request.method == "GET" else (await request.json()).get("game_id")
+        except Exception:
+            return web.json_response({"error": "Invalid game ID"}, status=400)
+        result = self._red_skull_victory(game_id)
+        if result is None:
+            return web.json_response({"error": "No eligible campaign victory"}, status=409)
+        stages, i = result
+        game = self.game
+        campaign = game.scene.campaign
+        next_stage = stages[i+1] if i+1 < len(stages) else ""
+        payload = {"stage": stages[i], "next_stage": next_stage, "expert": campaign.expert}
+        if request.method == "GET":
+            return web.json_response(payload)
+        # Explicit user confirmation only. Keep existing choices and mark a
+        # stage once; repeating the same victory cannot duplicate its reward.
+        try:
+            log = dict(CampaignSettings.Load().get("rise_of_red_skull", campaign.campaign_log))
+            completed = set(log.get("_mobile_completed_stages", "").split(";"))
+            if stages[i] not in completed:
+                completed.add(stages[i])
+                for player in game.world.const_players:
+                    key = f"Player {player.player_id+1} Remaining hit points"
+                    log[key] = str(max(0, int(player.GetIdentity().health))) if not player.is_eliminated else "0"
+                log["_mobile_completed_stages"] = ";".join(stage for stage in stages if stage in completed)
+                CampaignSettings.Update("rise_of_red_skull", log)
+            payload["heroes"] = [asdict(hero) for hero in game.scene.players]
+        except Exception as exc:
+            Log.Warn("CAMPAIGN_SETTINGS", f"Could not record campaign victory: {exc}")
+            return web.json_response({"error": "캠페인 기록을 저장하지 못했습니다."}, status=500)
+        return web.json_response(payload)
+
     async def save_campaign_settings(self, request: web.Request) -> web.Response:
         try:
             data = await request.json()
@@ -316,6 +368,8 @@ class GameServerNewGame(GameServerBase):
     def __init__(self) -> None:
         super().__init__()
         self.AddAwaitGetSecurity('/new', self.new_game)
+        self.AddAwaitGetSecurity('/mobile_campaign_result', self.mobile_campaign_result)
+        self.AddPostSecurity('/mobile_campaign_result', self.mobile_campaign_result)
         self.AddPostSecurity('/save_campaign_settings', self.save_campaign_settings)
         self.AddPostSecurity('/clear_campaign_settings', self.clear_campaign_settings)
         self.AddAwaitGetSecurity('/new_debug', self.new_debug)

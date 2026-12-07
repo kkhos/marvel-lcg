@@ -158,6 +158,11 @@ class MobileRegression(unittest.TestCase):
             self.page.wait_for_function("""() => window.Game?.world_descriptor?.area_villain.some(c=>c.is_face_up) &&
                 window.Game.asking_players.length>0""",timeout=90000)
             self.screenshot("campaign-crossbones")
+            # A live, unfinished campaign must never be marked completed.
+            game_id=self.page.evaluate("window.UI.last_game_id")
+            rejected=self.context.request.post(BASE+"/mobile_campaign_result",data={"game_id":game_id})
+            self.assertEqual(rejected.status,409)
+            self.assertNotIn("_mobile_completed_stages",self.context.request.get(BASE+"/get_campaign_settings").json()["rise_of_red_skull"])
             self.assertEqual(self.errors,[])
         finally:
             clear_test_log()
@@ -747,16 +752,12 @@ class MobileRegression(unittest.TestCase):
 
     def test_mobile_bounded_round_runner(self):
         """Deterministic UI-only driver: finish two rounds, not a win-rate bot."""
+        # Auto Pause lives in the history tools, not the settings dialog.
+        # Start this deterministic test with its persisted preference off.
+        self.context.add_cookies([{"name":"btn_pause_flip","value":"0","url":BASE}])
         self.start_game()
         self.wait_hand_images()
-        self.page.locator("#right-side-bar-handle").tap()
-        settings = self.page.locator("#mobile-settings-dialog")
-        pause = settings.get_by_role("button", name="자동 일시정지", exact=True)
-        expect(pause).to_be_visible()
-        if "clicked" in (pause.get_attribute("class") or "").split():
-            pause.tap()
-        settings.get_by_role("button", name="닫기 ×").tap()
-        expect(settings).to_be_hidden()
+        self.assertEqual(self.page.evaluate("window.ButtonSetting.pause_when_reveal_or_boost"),0)
 
         # Read legal choices and rendered state; every action below uses a
         # Playwright touchscreen tap. Never submit game input via fetch.

@@ -11,6 +11,12 @@
   const campaignStages=['crossbones','absorbing_man','taskmaster','zola','red_skull'];
   const requestedStage=campaignStages.includes(params.get('scenario'))?params.get('scenario'):'crossbones';
   let campaignInitialized=false;
+  const rewardEntry=campaignEntry&&params.get('reward')==='1';
+  let rewardReviewed=!rewardEntry, rewardOpening=false;
+  let handoff=null;
+  if(rewardEntry){
+    try{const item=JSON.parse(sessionStorage.getItem('mobile-campaign-handoff')||'null');if(item?.next_stage===requestedStage&&Array.isArray(item.heroes))handoff=item;}catch{}
+  }
   const shell=el('main','ml-shell'),header=el('header','ml-header'),title=el('h1'),steps=el('span','ml-steps'),body=el('div','ml-body'),foot=el('footer','ml-footer'),msg=el('span','ml-muted');
   let stage=0,slot=1,selected=null,loaded=false,kind='starter',catalogReady=!!window.setupCatalogReady;
   const back=button('‹ 이전',()=>{if(preview.open){preview.close();return;}if(stage)go(stage-1);else if(history.length>1)history.back();else location.assign('/');});
@@ -217,6 +223,18 @@
     const log=q('#campaign_log');if(log){log.open=true;log.scrollIntoView({block:'start'});}
   });
   campaignLogButton.id='ml-campaign-log';campaignLogButton.hidden=!campaignEntry;
+  if(rewardEntry){
+    campaignLogButton.textContent='승리 보상 · 기록지 확인';
+    const save=q('#save_campaign_log_button');
+    save.addEventListener('click',async()=>{
+      // The legacy save handler owns persistence. Wait for its completion;
+      // only a successful save unlocks the next game's start.
+      while(save.disabled)await new Promise(r=>setTimeout(r,100));
+      if(q('#campaign_log_save_status').textContent==='캠페인 기록지가 저장되었습니다.'){
+        rewardReviewed=true;sessionStorage.removeItem('mobile-campaign-handoff');refresh();
+      }
+    });
+  }
   if(campaignEntry){advanced.prepend(campaignLogButton);summary.prepend(el('p','ml-muted','레드 스컬의 부상 · 보상 및 이월 상태는 캠페인 기록지에서 직접 관리합니다.'));}
   function syncCampaign(pack,active){
     if(!campaignEntry)return true;
@@ -317,7 +335,7 @@
     refreshQuick();advancedButton.hidden=stage!==2;
     const selectedPreset=active?.dataset.scenario?JSON.parse(active.dataset.scenario):null;
     const campaignValid=!campaignEntry||(campaignReady&&scenario&&selectedPreset?.name===scenario.name&&!!selectedPreset.expert===!!scenario.expert);
-    next.disabled=difficultyBusy||!campaignValid||(stage===0?!catalogReady||!scenario:!count||!scenario);
+    next.disabled=difficultyBusy||!campaignValid||(stage===2&&!rewardReviewed)||(stage===0?!catalogReady||!scenario:!count||!scenario);
     msg.textContent=stage===0?(scenario?(scenario.name||active?.title||'시나리오 선택 완료')+' · '+(scenario.expert?'전문가 모드':'일반 모드'):catalogReady?'빌런과 난이도를 선택하세요.':'시나리오 불러오는 중…'):stage===1?'히어로와 덱을 선택하세요.':'선택한 구성으로 게임을 시작합니다.';
   }
   function go(n){stage=n;panels.forEach((p,i)=>p.hidden=i!==n);title.textContent=(campaignEntry?'캠페인 · ':'')+['시나리오 선택','히어로 선택','게임 준비'][n];steps.textContent=(n+1)+' / 3';next.textContent=['히어로 선택 →','게임 준비 →','게임 시작'][n];if(n===1&&!loaded)load();refresh();}
@@ -340,7 +358,24 @@
       if(!campaignInitialized){
         campaignInitialized=true;
         const pack=sets.find(p=>p.dataset.package===campaignPack);
-        if(pack){pack.click();const stageButton=[...document.querySelectorAll('#set-content button[data-scenario]')].find(b=>b.value===requestedStage&&!b.disabled);stageButton?.click();}
+        if(pack){pack.click();const stageButton=[...document.querySelectorAll('#set-content button[data-scenario]')].find(b=>b.value===requestedStage+(params.get('expert')==='1'?'_expert':'')&&!b.disabled);stageButton?.click();
+          if(rewardEntry&&!rewardOpening){
+            rewardOpening=true;
+            (async()=>{
+              // Catalog selection and persisted record loading are asynchronous.
+              // Never open a blank log over the previous campaign's data.
+              await (campaignSettingsReady||Promise.resolve());
+              for(let i=0;i<300;i++){
+                if(scenario&&q('#campaign_selector').value==='rise_of_red_skull'&&q('#set-content button.click')===stageButton){
+                  if(handoff?.heroes.length){handoff.heroes.slice(0,4).forEach((h,i)=>SetHero(h,i+1));go(2);}
+                  else go(1);
+                  campaignLogButton.click();
+                  return;
+                }
+                await new Promise(r=>setTimeout(r,100));
+              }
+            })().catch(console.warn);
+          }}
         else catalogStatus.textContent='캠페인 시나리오를 불러올 수 없습니다.';
       }
     }else if(!q('#set-images>.set.click')&&sets.length&&!scenario)sets[0].click();

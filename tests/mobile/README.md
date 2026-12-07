@@ -24,3 +24,5 @@ The bounded round runner reads legal choices from the client, then taps only vis
 
 ## Red Skull campaign entry (mobile MVP)
 The mobile home menu opens a five-scenario selector, reuses the original campaign settings endpoint and game setup, and locks the campaign ID for the chosen expansion. The regression checks the actual campaign launch payload and saved record. Rewards, completion and next-scenario selection are manual in this MVP; no automatic campaign progression is claimed.
+
+Campaign result transition: server verifies the current game ID, campaign, real victory, and non-replay status before persisting one completion marker per stage and remaining health. The next setup reuses the current party/difficulty, opens the existing reward log and requires explicit successful save before launch. Reward choices are manual; automatic card-specific rewards are not inferred. Tests reject completion of an unfinished campaign. Native WebView and the real victory-to-next-scenario sequence still need verification.

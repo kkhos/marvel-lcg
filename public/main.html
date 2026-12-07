@@ -123,7 +123,7 @@ function doReplay(file_name) {
     <button type="button" data-stage="zola">4 · Zola</button>
     <button type="button" data-stage="red_skull">5 · Red Skull</button>
   </div>
-  <p class="campaign-menu-note">현재는 시나리오와 보상 기록을 직접 선택합니다. 자동 클리어 기록·다음 단계 연결은 아직 지원하지 않습니다.</p>
+  <p class="campaign-menu-note">승리 결과에서 기록한 시나리오는 완료 표시됩니다. 다음 시나리오 준비 화면에서 보상을 직접 확인하고 저장하세요.</p>
 </dialog>
 <script>
 const campaignMenu=document.getElementById('campaign-menu');
@@ -140,7 +140,11 @@ async function showCampaign(){
         const response=await fetch('/get_campaign_settings',{cache:'no-store'});
         if(!response.ok)throw Error('Campaign settings unavailable');
         const log=(await response.json()).rise_of_red_skull;
-        status.textContent=log&&Object.keys(log).length?'저장된 기록지가 있습니다.':'새 캠페인 · 저장된 기록지 없음';
+        const completed=new Set((log?._mobile_completed_stages||'').split(';'));
+        const stages=[...campaignMenu.querySelectorAll('[data-stage]')];
+        for(const b of stages){if(!b.dataset.label)b.dataset.label=b.textContent;b.textContent=(completed.has(b.dataset.stage)?'✓ ':'')+b.dataset.label;}
+        const next=stages.find(b=>!completed.has(b.dataset.stage));
+        status.textContent=log&&Object.keys(log).length?(next?'저장된 기록지 · 다음 미완료: '+next.dataset.label:'모든 시나리오 기록 완료'):'새 캠페인 · 저장된 기록지 없음';
     }catch(e){status.textContent='기록지 상태를 확인하지 못했습니다. 준비 화면에서 다시 확인하세요.';}
 }
 </script>
