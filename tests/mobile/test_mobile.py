@@ -108,6 +108,9 @@ class MobileRegression(unittest.TestCase):
 
     def test_mobile_red_skull_campaign_entry_and_log(self):
         from urllib.parse import urlparse, parse_qs
+        # Crossbones reveals an experimental weapon during setup; disable
+        # the optional reveal pause so the engine can reach its first ask.
+        self.context.add_cookies([{"name":"btn_pause_flip","value":"0","url":BASE}])
         self.goto("/main")
         initial = self.context.request.get(BASE + "/get_campaign_settings").json()
         self.assertNotIn("rise_of_red_skull", initial, "Do not overwrite a saved campaign")
@@ -147,6 +150,7 @@ class MobileRegression(unittest.TestCase):
             self.assertEqual(saved.value.status,200)
             expect(dialog.locator("#campaign_log_save_status")).to_have_text("캠페인 기록지가 저장되었습니다.")
             self.assertEqual(self.context.request.get(BASE+"/get_campaign_settings").json()["rise_of_red_skull"]["Player 1 Remaining hit points"],"11")
+            self.page.locator("#seed_div").fill("42")
             dialog.get_by_role("button",name="닫기 ×").tap()
             self.screenshot("campaign-ready")
             with self.page.expect_response(lambda r: "/new?data=" in r.url,timeout=90000) as started:
@@ -155,8 +159,18 @@ class MobileRegression(unittest.TestCase):
             payload=json.loads(parse_qs(urlparse(started.value.url).query)["data"][0])
             self.assertEqual(json.loads(payload["campaign_json"])["campaign_id"],"rise_of_red_skull")
             self.assertEqual(payload["campaign_log"]["Player 1 Remaining hit points"],"11")
-            self.page.wait_for_function("""() => window.Game?.world_descriptor?.area_villain.some(c=>c.is_face_up) &&
-                window.Game.asking_players.length>0""",timeout=90000)
+            try:
+                self.page.wait_for_function("""() => window.Game?.world_descriptor?.area_villain.some(c=>c.is_face_up) &&
+                    window.Game.asking_players.length>0""",timeout=90000)
+            except Exception:
+                print("Campaign setup stalled:",self.page.evaluate("""() => ({
+                    phase:window.Game?.world_descriptor?.phase,paused:window.Game?.is_pause,
+                    autoPause:window.ButtonSetting?.pause_when_reveal_or_boost,
+                    prompt:window.Game?.world_descriptor?.prompt_last_text,
+                    asking:window.Game?.asking_players
+                })"""),flush=True)
+                raise
+            self.assertEqual(self.page.evaluate("window.ButtonSetting.pause_when_reveal_or_boost"),0)
             self.screenshot("campaign-crossbones")
             # A live, unfinished campaign must never be marked completed.
             game_id=self.page.evaluate("window.UI.last_game_id")
@@ -775,6 +789,7 @@ class MobileRegression(unittest.TestCase):
                 effect:selected?.id,targets:selected?.selected_targets??[],resources:selected?.resources??[]};
             const key=JSON.stringify(state);
             if(key===previous) return false;
+            if(g.is_pause)return false;
             if(g.game_over || w.prompt_last_text?.startsWith('\\n--- Game Over ---'))
                 return {key,state,action:'game-over'};
             if(w.round_id>=3 && ask?.event_name==='WhenPlayerInTurn' && g.asking_players.length)
@@ -793,11 +808,17 @@ class MobileRegression(unittest.TestCase):
                     const x=r.left+r.width*fx,y=r.top+r.height*fy;
                     if(x<0||y<0||x>=innerWidth||y>=innerHeight)continue;
                     const hit=document.elementFromPoint(x,y);
-                    if(hit&&(hit===n||n.contains(hit)))return {key,state,action:'tap',x,y,label:n.textContent?.trim().slice(0,80)||n.dataset.id||n.id};
+                    if(hit&&(hit===n||n.contains(hit))){
+                        const card=n.classList.contains('card');
+                        const selector=card?'#scene .card[data-id="'+Number(n.dataset.id)+'"]:not(.hide)':null;
+                        return {key,state,action:'tap',x,y,selector,
+                            targetId:card?Number(n.dataset.id):null,
+                            label:n.textContent?.trim().slice(0,80)||n.dataset.id||n.id};
+                    }
                 }
                 return false;
             };
-            const byId=id=>pick('.card[data-id="'+Number(id)+'"]:not(.hide)');
+            const byId=(id,cls='')=>pick('#scene .card[data-id="'+Number(id)+'"]:not(.hide)'+cls);
             const hero=w.players[0]?.area_hero.find(c=>c.is_face_up);
             const prefer=o=>{
                 if(ask?.event_name==='WhenPlayerInTurn' && o.bind_id===hero?.object_id){
@@ -830,7 +851,7 @@ class MobileRegression(unittest.TestCase):
                 if(visible(ok)){const a=click(ok);if(a)return a;}
                 for(const id of selected?.all_legal_targets??[]){
                     if((selected.selected_targets??[]).includes(id))continue;
-                    const a=click(byId(id));if(a)return a;
+                    const a=click(byId(id,'.highlight-targets:not(.selected)'));if(a)return a;
                 }
             }
             if(step==='cost'){
@@ -843,20 +864,44 @@ class MobileRegression(unittest.TestCase):
         }"""
         trace = []
         previous = None
+        same_state_attempts = 0
         deadline = time.monotonic() + 240
         try:
             for _ in range(100):
                 remaining = deadline - time.monotonic()
                 self.assertGreater(remaining, 0, "Round runner exceeded its time budget")
-                handle = self.page.wait_for_function(decide, arg=previous, timeout=min(30000, int(remaining*1000)))
+                # A render can rearrange hand cards between the hit test and
+                # the tap. Require progress but allow a bounded retry when the
+                # same prompt remains, without ever bypassing the UI.
+                try:
+                    handle = self.page.wait_for_function(decide, arg=previous, timeout=min(5000, int(remaining*1000)))
+                except Exception:
+                    if previous is None or same_state_attempts >= 3:
+                        print("Round runner stalled:",self.page.evaluate("""() => ({
+                            step:document.body.dataset.selectionStep,paused:window.Game?.is_pause,
+                            asking:window.Game?.asking_players,options:window.Effect?.response_json_ask?.options,
+                            selected:window.Effect?.select_effect_obj?.selected_targets,
+                            prompt:window.Game?.world_descriptor?.prompt_last_text
+                        })"""),"Recent taps:",trace[-5:],flush=True)
+                        raise
+                    same_state_attempts += 1
+                    handle = self.page.wait_for_function(decide, arg=None, timeout=min(10000, int(remaining*1000)))
                 action = handle.json_value()
                 handle.dispose()
+                if action["key"] != previous:
+                    same_state_attempts = 0
                 trace.append(action)
                 if action["action"] == "done":
                     break
                 self.assertNotEqual(action["action"], "game-over", "Game ended before two rounds completed")
                 previous = action["key"]
-                self.page.touchscreen.tap(action["x"], action["y"])
+                if action.get("selector") and action["state"]["step"] == "target":
+                    # The real hand selection test uses locator.tap(), which
+                    # waits for stable geometry and dispatches touch events.
+                    target = self.page.locator(action["selector"]+".highlight-targets:not(.selected)").first
+                    target.tap(timeout=10000)
+                else:
+                    self.page.touchscreen.tap(action["x"], action["y"])
             else:
                 self.fail("Round runner exceeded its action budget")
             self.assertGreaterEqual(trace[-1]["state"]["round"], 3)
