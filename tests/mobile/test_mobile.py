@@ -689,6 +689,94 @@ class MobileRegression(unittest.TestCase):
             h.text===(a.amount>=5?'KA-BOOM!':a.amount>=3?'BAM!':'POW!'))""",attack))
         self.assertEqual(self.errors,[])
 
+    def test_mobile_live_mulligan_save_resume_and_end_turn(self):
+        """Play through real UI controls and verify the actual saved game."""
+        fixture = Path(__file__).resolve().parents[2] / "save_0.json"
+        self.assertFalse(fixture.exists(), "Do not overwrite an existing quick save")
+        self.addCleanup(lambda: fixture.unlink(missing_ok=True))
+        self.start_game()
+        self.wait_hand_images()
+
+        # Exercise a real touch selection, not a synthetic DOM click or POST.
+        card = self.page.locator("#player-all-hand-cards .card.highlight-targets:not(.hide)").first
+        expect(card).to_be_visible()
+        discarded = int(card.get_attribute("data-id"))
+        card.tap()
+        expect(card).to_have_class(re.compile(r"\bselected\b"))
+        ok = self.page.locator("#btn-ok")
+        expect(ok).to_be_enabled()
+        with self.page.expect_response(lambda r: "/post?" in r.url and r.request.method == "POST", timeout=30000) as sent:
+            ok.tap()
+        self.assertEqual(sent.value.status, 200)
+        self.assertIn(discarded, json.loads(sent.value.request.post_data)["targets"])
+        self.page.wait_for_function("""() =>
+            window.Effect?.response_json_ask?.event_name === 'WhenPlayerInTurn' &&
+            document.body.dataset.selectionStep === 'card'
+        """, timeout=90000)
+
+        snapshot = """() => {
+            const w=window.Game.world_descriptor;
+            const cards=xs=>(xs??[]).filter(c=>c.is_face_up).map(c=>({
+                id:c.card_id,type:c.card_type,health:c.info?.health??null
+            })).sort((a,b)=>a.id.localeCompare(b.id));
+            return {hero:cards(w.players[0].area_hero),villain:cards(w.area_villain),
+                event:window.Effect.response_json_ask.event_name,
+                step:window.Game.current_step_id};
+        }"""
+        before = self.page.evaluate(snapshot)
+        self.screenshot("after-real-mulligan")
+
+        # Save through the existing UI, wait for the real backend write.
+        self.page.locator("#right-side-bar-handle").tap()
+        settings = self.page.locator("#mobile-settings-dialog")
+        expect(settings).to_be_visible()
+        with self.page.expect_response(lambda r: "/debug?" in r.url and "save_0.json" in r.url, timeout=30000) as saved:
+            settings.get_by_role("button", name="빠른 저장", exact=True).tap()
+        self.assertEqual(saved.value.status, 200)
+        self.assertGreater(fixture.stat().st_size, 0)
+        expect(settings).to_be_hidden()
+
+        # Reopen the launcher in a newly loaded page and resume via the save list.
+        self.goto("/main")
+        self.page.get_by_role("button", name="저장 게임", exact=True).tap()
+        row = self.page.locator("#save-list > div").filter(has_text="빠른 저장")
+        resume = row.get_by_role("button", name="이어하기", exact=True)
+        expect(resume).to_be_enabled()
+        with self.page.expect_response(lambda r: "/mobile_save_slot" in r.url and r.request.method == "POST", timeout=30000) as loaded:
+            resume.tap()
+        self.assertEqual(loaded.value.status, 200)
+        self.page.wait_for_function("""() =>
+            window.Game?.world_descriptor && window.Game.asking_players.length > 0 &&
+            window.Effect?.response_json_ask?.event_name === 'WhenPlayerInTurn' &&
+            document.body.dataset.selectionStep === 'card'
+        """, timeout=90000)
+        self.assertEqual(self.page.evaluate(snapshot), before)
+        self.screenshot("resumed-real-save")
+
+        # The restored game must accept another genuine UI action.
+        end = self.page.locator("#btn-end")
+        expect(end).to_be_enabled()
+        with self.page.expect_response(lambda r: "/post?" in r.url and r.request.method == "POST", timeout=30000) as ended:
+            end.tap()
+        self.assertEqual(ended.value.status, 200)
+        self.page.wait_for_function(
+            "(step) => window.Game.current_step_id > step", arg=before["step"], timeout=90000)
+        self.screenshot("after-resumed-turn")
+
+        # Delete the actual save through the confirmation UI, not a fixture.
+        self.goto("/main")
+        self.page.get_by_role("button", name="저장 게임", exact=True).tap()
+        delete = self.page.locator("#save-list > div").filter(has_text="빠른 저장").get_by_role("button",name="삭제",exact=True)
+        expect(delete).to_be_enabled()
+        delete.tap()
+        self.page.locator("#save-delete-cancel").tap()
+        self.assertTrue(fixture.exists())
+        delete.tap()
+        self.page.locator("#save-delete-apply").tap()
+        expect(self.page.locator("#save-status")).to_have_text("저장 게임을 삭제했습니다.")
+        self.assertFalse(fixture.exists())
+        self.assertEqual(self.errors, [])
+
     def test_mobile_discard_confirmation_visibility(self):
         self.start_game()
         self.wait_hand_images()

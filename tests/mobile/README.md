@@ -15,3 +15,7 @@ python tests/mobile/test_mobile.py
 CI uploads screenshots, Playwright traces and server/browser logs even on failure.
 Open a trace with `python -m playwright show-trace test-results/mobile/test_gameplay_settings_and_mulligan.zip`.
 This first suite covers setup, card viewer, starting a game, settings tap-through and mulligan selection. It does not establish pixel-perfect baselines or verify native WebView, APK install, Android back or real artwork downloads. Extend with stable gameplay fixtures before adding screenshot comparisons.
+
+## Campaign readiness: live mobile flow
+
+The live mulligan/save/resume/end-turn regression taps real controls, checks successful game POSTs, verifies a real quick-save file, compares the resumed hero/villain and game step, and confirms deletion. It runs in the existing mobile CI gate, before APK assembly. A fresh page load is covered, not Android process death. Keep this test deterministic (seed 42); preserve existing live attack and synthetic layout tests. Next: bounded legal-action runner through multiple rounds, real victory/defeat, campaign record persistence and scenario transitions. Do not treat unsupported forced choices as successful completion.
