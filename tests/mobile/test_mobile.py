@@ -689,6 +689,126 @@ class MobileRegression(unittest.TestCase):
             h.text===(a.amount>=5?'KA-BOOM!':a.amount>=3?'BAM!':'POW!'))""",attack))
         self.assertEqual(self.errors,[])
 
+    def test_mobile_bounded_round_runner(self):
+        """Deterministic UI-only driver: finish two rounds, not a win-rate bot."""
+        self.start_game()
+        self.wait_hand_images()
+        self.page.locator("#right-side-bar-handle").tap()
+        settings = self.page.locator("#mobile-settings-dialog")
+        pause = settings.get_by_role("button", name="자동 일시정지", exact=True)
+        expect(pause).to_be_visible()
+        if "clicked" in (pause.get_attribute("class") or "").split():
+            pause.tap()
+        settings.get_by_role("button", name="닫기 ×").tap()
+        expect(settings).to_be_hidden()
+
+        # Read legal choices and rendered state; every action below uses a
+        # Playwright touchscreen tap. Never submit game input via fetch.
+        decide = """previous => {
+            const g=window.Game, e=window.Effect, w=g?.world_descriptor;
+            if(!w || !e || window.Button?.is_posting) return false;
+            const ask=e.response_json_ask, step=document.body.dataset.selectionStep;
+            const options=(ask?.options??[]).filter(o=>!o.failure_reason&&o.name!=='Cancel');
+            const selected=e.select_effect_obj;
+            const visible=n=>!!n && !n.disabled && !n.classList.contains('disable') &&
+                n.getBoundingClientRect().width>0 && n.getBoundingClientRect().height>0 &&
+                getComputedStyle(n).visibility!=='hidden' && getComputedStyle(n).display!=='none';
+            const state={round:w.round_id,render:w.render_id,stepId:g.current_step_id,
+                phase:w.phase,event:ask?.event_name,step,options:options.map(o=>({name:o.name,bind:o.bind_id})),
+                effect:selected?.id,targets:selected?.selected_targets??[],resources:selected?.resources??[]};
+            const key=JSON.stringify(state);
+            if(key===previous) return false;
+            if(g.game_over || w.prompt_last_text?.startsWith('\\n--- Game Over ---'))
+                return {key,state,action:'game-over'};
+            if(w.round_id>=3 && ask?.event_name==='WhenPlayerInTurn' && g.asking_players.length)
+                return {key,state,action:'done'};
+            if(!g.asking_players.length || !options.length && step!=='card' || g.is_lost_connect) return false;
+            const end=document.getElementById('btn-end'),ok=document.getElementById('btn-ok');
+            const pick=(selector)=>[...document.querySelectorAll(selector)].find(visible);
+            const modal=document.querySelector('dialog[open]');
+            const click=n=>{
+                if(!visible(n))return false;
+                if(modal && !modal.contains(n))return false;
+                const r=n.getBoundingClientRect();
+                // Fanned hand cards can overlap: choose an actually hittable
+                // point rather than force-clicking through a different card.
+                for(const [fx,fy] of [[.5,.5],[.2,.3],[.8,.3],[.5,.15],[.2,.7],[.8,.7]]) {
+                    const x=r.left+r.width*fx,y=r.top+r.height*fy;
+                    if(x<0||y<0||x>=innerWidth||y>=innerHeight)continue;
+                    const hit=document.elementFromPoint(x,y);
+                    if(hit&&(hit===n||n.contains(hit)))return {key,state,action:'tap',x,y,label:n.textContent?.trim().slice(0,80)||n.dataset.id||n.id};
+                }
+                return false;
+            };
+            const byId=id=>pick('.card[data-id="'+Number(id)+'"]:not(.hide)');
+            const hero=w.players[0]?.area_hero.find(c=>c.is_face_up);
+            const prefer=o=>{
+                if(ask?.event_name==='WhenPlayerInTurn' && o.bind_id===hero?.object_id){
+                    if(hero.card_type==='AlterEgo'&&o.name==='Change_Form')return 0;
+                    if(hero.card_type==='Hero'&&o.name==='Thwart')return 1;
+                    if(hero.card_type==='Hero'&&o.name==='Attack')return 2;
+                }
+                if(ask?.event_name==='WhenUnitBeingAttack'&&o.name==='Defense'&&o.bind_id===hero?.object_id)return 0;
+                return 100;
+            };
+            if(step==='card'){
+                const preferred=options.filter(o=>prefer(o)<100).sort((a,b)=>prefer(a)-prefer(b));
+                for(const o of preferred){const a=click(byId(o.bind_id));if(a)return a;}
+                if(e.show_cancel && !end?.classList.contains('forced_action')){const a=click(end);if(a)return a;}
+                for(const o of options){const a=click(byId(o.bind_id));if(a)return a;}
+                return false;
+            }
+            if(step==='effect'){
+                const originals=[...document.querySelectorAll('#option-buttons > button')];
+                const ranked=originals.map((n,i)=>({n,i,o:JSON.parse(n.dataset.json_str||'{}')}))
+                    .filter(v=>!v.n.disabled&&!v.n.classList.contains('disable'))
+                    .sort((a,b)=>prefer(a.o)-prefer(b.o));
+                for(const v of ranked){
+                    const n=modal?.id==='mobile-ability-choice-dialog'?modal.querySelectorAll('.mac-option')[v.i]:v.n;
+                    const a=click(n);if(a)return a;
+                }
+                return false;
+            }
+            if(step==='target'){
+                if(visible(ok)){const a=click(ok);if(a)return a;}
+                for(const id of selected?.all_legal_targets??[]){
+                    if((selected.selected_targets??[]).includes(id))continue;
+                    const a=click(byId(id));if(a)return a;
+                }
+            }
+            if(step==='cost'){
+                if(visible(ok)){const a=click(ok);if(a)return a;}
+                for(const n of document.querySelectorAll('.card.highlight-pay:not(.selected):not(.hide)')){
+                    const a=click(n);if(a)return a;
+                }
+            }
+            return false;
+        }"""
+        trace = []
+        previous = None
+        deadline = time.monotonic() + 240
+        try:
+            for _ in range(100):
+                remaining = deadline - time.monotonic()
+                self.assertGreater(remaining, 0, "Round runner exceeded its time budget")
+                handle = self.page.wait_for_function(decide, arg=previous, timeout=min(30000, int(remaining*1000)))
+                action = handle.json_value()
+                handle.dispose()
+                trace.append(action)
+                if action["action"] == "done":
+                    break
+                self.assertNotEqual(action["action"], "game-over", "Game ended before two rounds completed")
+                previous = action["key"]
+                self.page.touchscreen.tap(action["x"], action["y"])
+            else:
+                self.fail("Round runner exceeded its action budget")
+            self.assertGreaterEqual(trace[-1]["state"]["round"], 3)
+            self.assertEqual(trace[-1]["action"], "done")
+            self.assertEqual(self.errors, [])
+            self.screenshot("round-runner-complete")
+        finally:
+            (OUT / "round-runner-actions.json").write_text(json.dumps(trace,ensure_ascii=False,indent=2),encoding="utf-8")
+
     def test_mobile_live_mulligan_save_resume_and_end_turn(self):
         """Play through real UI controls and verify the actual saved game."""
         fixture = Path(__file__).resolve().parents[2] / "save_0.json"

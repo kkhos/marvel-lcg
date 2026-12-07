@@ -19,3 +19,5 @@ This first suite covers setup, card viewer, starting a game, settings tap-throug
 ## Campaign readiness: live mobile flow
 
 The live mulligan/save/resume/end-turn regression taps real controls, checks successful game POSTs, verifies a real quick-save file, compares the resumed hero/villain and game step, and confirms deletion. It runs in the existing mobile CI gate, before APK assembly. A fresh page load is covered, not Android process death. Keep this test deterministic (seed 42); preserve existing live attack and synthetic layout tests. Next: bounded legal-action runner through multiple rounds, real victory/defeat, campaign record persistence and scenario transitions. Do not treat unsupported forced choices as successful completion.
+
+The bounded round runner reads legal choices from the client, then taps only visible controls/cards. It uses seed 42, basic actions and optional passes, requires round 3 to be reached, and fails on a stalled/early-ended run or action/time budget. The per-action JSON trace is uploaded with existing artifacts. It is a smoke policy, not a general-purpose AI or a guarantee of victory.
