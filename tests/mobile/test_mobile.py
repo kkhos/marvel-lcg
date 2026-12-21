@@ -106,6 +106,49 @@ class MobileRegression(unittest.TestCase):
         self.bounds(self.page.locator(".ml-footer .ml-primary"))
         return rhino
 
+    def test_campaign_comic_pack(self):
+        import io
+        import zipfile
+        from PIL import Image
+        self.goto("/artwork")
+        picker = self.page.locator("#comic-pack-file")
+        status = self.page.locator("#comic-pack-status")
+        expect(status).to_have_text("설치된 만화팩 없음")
+        names = self.page.evaluate("window.MCComicPack.paths")
+        self.assertEqual(len(set(names)), 88)
+        image = io.BytesIO()
+        Image.new("RGB", (32, 48), "teal").save(image, format="WEBP")
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w", zipfile.ZIP_STORED) as archive:
+            for name in names:
+                archive.writestr(name, image.getvalue())
+        def install(content):
+            picker.set_input_files({"name":"test.zip","mimeType":"application/zip","buffer":content})
+        install(data.getvalue())
+        expect(status).to_contain_text("설치 완료")
+        install(data.getvalue()[:-30])
+        expect(status).to_contain_text("설치 실패")
+        self.goto("/main")
+        self.page.get_by_role("button",name="캠페인",exact=True).tap()
+        self.page.locator('#campaign-menu [data-stage="crossbones"]').tap()
+        reader = self.page.locator("#ml-comics")
+        expect(reader).to_be_visible(timeout=90000)
+        img = reader.locator("img")
+        expect(img).to_have_attribute("data-page","ch1_intro_01")
+        img.evaluate("img => img.decode()")
+        expect(reader.locator("select").last.locator("option")).to_have_count(1)
+        reader.get_by_role("button", name="닫기", exact=True).tap()
+        expect(reader).not_to_be_visible()
+        self.page.locator("#ml-read").tap()
+        expect(reader).to_be_visible()
+        expect(reader.locator("select").first.locator("option")).to_have_count(10)
+        reader.get_by_role("button", name="다음", exact=True).tap()
+        expect(img).to_have_attribute("data-page","ch2_intro_01")
+        img.evaluate("img => img.decode()")
+        self.assertTrue(self.page.evaluate("window.MarvelSetup.back()"))
+        expect(reader).not_to_be_visible()
+        self.assertEqual(self.errors, [])
+
     def test_mobile_red_skull_campaign_entry_and_log(self):
         from urllib.parse import urlparse, parse_qs
         # Crossbones reveals an experimental weapon during setup; disable

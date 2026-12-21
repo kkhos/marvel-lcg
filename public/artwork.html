@@ -69,6 +69,14 @@
         <button id="ko-pack-install" type="button" class="primary">한글팩 파일 선택</button>
         <small>개인 사용 · 설치 중 앱을 닫지 마세요. 원본 카드 이미지가 준비되지 않은 경우 기존 이미지 다운로드는 계속 필요할 수 있습니다.</small>
     </section>
+    <section class="panel" aria-labelledby="comic-pack-heading">
+        <h2 id="comic-pack-heading">캠페인 만화팩 설치</h2>
+        <p>MC-Campaign-Comics.zip을 압축 해제 없이 선택하세요. 레드 스컬의 부상에서 각 시나리오의 도입 만화가 자동으로 열립니다. 다른 캠페인은 ‘만화 보기’에서 읽을 수 있습니다.</p>
+        <p id="comic-pack-status" role="status">만화팩 확인 중…</p>
+        <input id="comic-pack-file" type="file" accept=".zip,application/zip" hidden>
+        <button id="comic-pack-install" type="button" class="primary">만화팩 파일 선택</button>
+    </section>
+    <script src="/public/js/menu/campaign-pack.js" defer></script>
     <section class="panel" aria-labelledby="maintenance">
         <h2 id="maintenance">이미지 라이브러리 관리</h2>
         <p>The first download is about 1.7 GiB, separate from the application ZIP. Keep the library in the <strong>저장 위치</strong> folder shown above: new installations reuse it automatically. Only the host needs the full library, including for LAN and Cloudflare games.</p>

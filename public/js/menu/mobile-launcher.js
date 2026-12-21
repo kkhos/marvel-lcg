@@ -231,7 +231,7 @@
       // only a successful save unlocks the next game's start.
       while(save.disabled)await new Promise(r=>setTimeout(r,100));
       if(q('#campaign_log_save_status').textContent==='캠페인 기록지가 저장되었습니다.'){
-        rewardReviewed=true;sessionStorage.removeItem('mobile-campaign-handoff');refresh();
+        rewardReviewed=true;openChapterWhenReady();sessionStorage.removeItem('mobile-campaign-handoff');refresh();
       }
     });
   }
@@ -385,6 +385,102 @@
   window.addEventListener('setup-catalog-ready',ready);
   window.addEventListener('setup-catalog-error',failed);
   if(catalogReady)ready();else if(window.setupCatalogError)failed();
-  window.MarvelSetup={back:()=>{if(settingsDialog.open){settingsDialog.close();return true;}if(preview.open){preview.close();return true;}if(stage){go(stage-1);return true;}return false;}};
+  // Optional local comic library. The reader never writes to campaign state.
+  let comicDialog, openChapterWhenReady=()=>{};
+  if(campaignEntry && window.MCComicPack){
+    const pack=window.MCComicPack;
+    const books=pack.books;
+    let url=null, request=0;
+    function releaseImage(){
+      request++;
+      if(url)URL.revokeObjectURL(url);
+      url=null;img.removeAttribute('src');img.hidden=true;
+    }
+    const reader=comicDialog=el('dialog');
+    reader.id='ml-comics';
+    reader.addEventListener('close',releaseImage);
+    reader.setAttribute('aria-label','캠페인 만화');
+    const styles=el('style');
+    styles.textContent=`
+      #ml-comics[open]{position:fixed;inset:0;margin:auto;width:100vw;height:100dvh;max-width:100vw;max-height:100dvh;box-sizing:border-box;padding:0;border:0;background:#081310;color:white;display:flex;flex-direction:column}
+      #ml-comics nav{display:flex;align-items:center;gap:6px;padding:5px 10px;background:#153027}
+      #ml-comics select,#ml-comics button,#ml-read{font:600 14px sans-serif;color:#fff;background:#244c40;padding:8px;border:1px solid #659b86;border-radius:8px;min-height:38px}
+      #ml-comics select{min-width:0;flex:1}
+      #ml-comics button:disabled{opacity:.42}
+      #ml-comics .pages{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;touch-action:pan-x pan-y pinch-zoom}
+      #ml-comics .pages img{display:block;margin:auto;width:100%;height:auto;max-width:none;max-height:none}
+      #ml-comics .pages.fit img{height:100%;object-fit:contain}
+      #ml-comics .pages img[hidden]{display:none}
+      #ml-comics .pages p{text-align:center;color:white}
+    `;
+    const bar=el('nav'),book=el('select'),page=el('select'),area=el('div','pages'),img=el('img'),error=el('p','','이미지를 불러올 수 없습니다.');
+    book.setAttribute('aria-label','캠페인');page.setAttribute('aria-label','페이지');
+    const names={cover:'표지',nyc_map:'뉴욕 지도',scen_protection_racket:'보호비 갈취',scen_raft_breakout:'래프트 탈옥',scen_art_museum_heist:'미술관 강도',scen_the_getaway:'도주',scen_stop_the_presses:'인쇄 중단'};
+    const label=k=>names[k]||k.replace(/^ch(\d+)_intro_0/,'$1장 · ').replace(/^ending_0/,'엔딩 · ').replace(/^cw_0/,'시빌 워 · ');
+    for(const [key,[name]] of Object.entries(books))book.add(new Option(name,key));
+    let chapterPages=null;
+    const currentPages=()=>chapterPages||books[book.value][1];
+    async function show(i){
+      const pages=currentPages(),key=pages[i];
+      if(!key)return;
+      page.selectedIndex=i;prev.disabled=i===0;nextPage.disabled=i===pages.length-1;
+      area.scrollTop=0;error.hidden=true;img.hidden=false;
+      img.alt=label(key);
+      releaseImage();
+      const current=request;
+      try{
+        const blob=await pack.get(book.value,key);
+        if(current!==request)return;
+        if(!blob)throw Error();
+        img.dataset.page=key;
+        img.src=url=URL.createObjectURL(blob);
+        img.hidden=false;
+      }catch{if(current===request)error.hidden=false;}
+    }
+    function choose(first,chapterOnly=false){
+      chapterPages=chapterOnly?books[book.value][1].filter(k=>k.startsWith(first.slice(0,-2))):null;
+      book.disabled=chapterOnly;
+      zoom.textContent='한 장 보기';area.classList.remove('fit');
+      page.replaceChildren();
+      const pages=currentPages();
+      pages.forEach((k,i)=>page.add(new Option((i+1)+' / '+pages.length+'  '+label(k),k)));
+      show(Math.max(0,pages.indexOf(first)));
+    }
+    const prev=button('이전',()=>show(page.selectedIndex-1));
+    const nextPage=button('다음',()=>show(page.selectedIndex+1));
+    const zoom=button('한 장 보기',()=>{zoom.textContent=area.classList.toggle('fit')?'폭 맞춤':'한 장 보기';area.scrollTop=0;});
+    book.onchange=()=>choose('cover');page.onchange=()=>show(page.selectedIndex);
+    img.onerror=()=>{img.hidden=true;error.hidden=false;};
+    bar.append(book,page,prev,nextPage,zoom,button('닫기',()=>reader.close()));
+    area.append(img,error);reader.append(bar,area);document.head.append(styles);document.body.append(reader);
+    function openBook(chapterOnly){
+      if(reader.open)return;
+      const active=q('#set-content button.click[data-scenario]');
+      const index=campaignStages.indexOf(active?.value.replace(/_expert$/,'')||requestedStage);
+      book.value='rise_of_red_skull';
+      if(index<0)return;
+      choose('ch'+(index+1)+'_intro_01',chapterOnly);
+      reader.showModal();
+    }
+    const read=button('만화 보기',()=>openBook(false));
+    let lastChapter='';
+    openChapterWhenReady=()=>{
+      const active=q('#set-content button.click[data-scenario]');
+      const id=active?.value.replace(/_expert$/,'');
+      if(!read.isConnected||!rewardReviewed||!campaignStages.includes(id)||id===lastChapter||reader.open||settingsDialog.open)return;
+      lastChapter=id;
+      openBook(true);
+    };
+    settingsDialog.addEventListener('close',openChapterWhenReady);
+    const comicStage=q('#set-content');
+    comicStage.addEventListener('click',()=>queueMicrotask(openChapterWhenReady));
+    read.id='ml-read';
+    pack.installed().then(ok=>{
+      if(!ok)return;
+      header.insertBefore(read,steps);
+      openChapterWhenReady();
+    }).catch(()=>{});
+  }
+  window.MarvelSetup={back:()=>{if(comicDialog?.open){comicDialog.close();return true;}if(settingsDialog.open){settingsDialog.close();return true;}if(preview.open){preview.close();return true;}if(stage){go(stage-1);return true;}return false;}};
   image(himage,'');annotate();go(0);
 })();
