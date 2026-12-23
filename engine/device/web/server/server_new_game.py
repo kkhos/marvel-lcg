@@ -8,6 +8,73 @@ from game.puzzle.puzzle_data import PuzzleData
 from game.game_run.game_new import NewGameDescriptor
 from game.game_run.campaign_settings import CampaignSettings
 
+MOBILE_STAGES = {
+    "rise_of_red_skull": {
+        "Crossbones": "crossbones",
+        "Absorbing Man": "absorbing_man",
+        "Taskmaster": "taskmaster",
+        "Zola": "zola",
+        "Red Skull": "red_skull",
+    },
+    "galaxys_most_wanted": {
+        "Brotherhood Of Badoon": "brotherhood_of_badoon",
+        "Infiltrate the Museum": "infiltrate_the_museum",
+        "Escape the Museum": "escape_the_museum",
+        "Nebula": "nebula",
+        "Ronan the Accuser": "ronan",
+    },
+    "mad_titans_shadow": {
+        "Ebony Maw": "ebony_maw",
+        "The Tower Defense": "the_tower_defense",
+        "Thanos": "thanos",
+        "Hela": "hela",
+        "Loki": "loki",
+    },
+    "sinister_motives": {
+        "Sandman": "sandman",
+        "Venom": "venom",
+        "Mysterio": "mysterio",
+        "Sinister Six": "sinister_six",
+        "Venom Goblin": "venom_goblin",
+    },
+    "mutant_genesis": {
+        "Sabretooth": "sabretooth",
+        "Sentinel": "project_wideawake",
+        "Master Mold": "master_mold",
+        "Mansion Attack": "mansion_attack",
+        "Magneto": "magneto",
+    },
+    "next_evolution": {
+        "Morlock Siege": "morlock_siege",
+        "On the Run": "on_the_run",
+        "Juggernaut": "juggernaut",
+        "Mister Sinister": "mister_sinister",
+        "Stryfe": "stryfe",
+    },
+    "age_of_apocalypse": {
+        "Unus": "unus",
+        "Four Horsemen": "four_horsemen",
+        "Apocalypse": "apocalypse",
+        "Dark Beast": "dark_beast",
+        "En Sabah Nur": "en_sabah_nur",
+    },
+    "agents_of_shield": {
+        "Black Widow": "black_widow",
+        "Batroc": "batroc",
+        "M.O.D.O.K.": "modok",
+        "Thunderbolts": "thunderbolts",
+        "Baron Zemo": "baron_zemo",
+    },
+    "fear_no_evil": {
+        "Art Museum Heist": "art_museum_heist",
+        "The Getaway": "the_getaway",
+        "Protection Racket": "protection_racket",
+        "The Raft Breakout": "the_raft_breakout",
+        "Stop the Presses!": "stop_the_presses",
+        "Kingpin": "kingpin",
+    },
+}
+
 class GameServerNewGame(GameServerBase):
 
     async def new_debug(self, request: web.Request) -> web.Response:
@@ -53,7 +120,7 @@ class GameServerNewGame(GameServerBase):
         game.Restart(-1)
         return web.json_response({'result': 'New game created', 'game_id': game.session.game_id})
 
-    def _red_skull_victory(self, game_id):
+    def _mobile_campaign_victory(self, game_id):
         game = self.game
         if (type(game_id) is not int or game_id != game.session.game_id
                 or not game.world or not game.world.is_game_over
@@ -62,14 +129,18 @@ class GameServerNewGame(GameServerBase):
                 or game.state.IsRunningNewGame()
                 or self.controller_manager.replay.is_replay
                 or not game.scene or "mode_campaign" not in game.scene.rules
-                or game.scene.campaign.campaign_id != "rise_of_red_skull"):
+                or game.scene.campaign.campaign_id not in MOBILE_STAGES):
             return None
-        stages = ("crossbones", "absorbing_man", "taskmaster", "zola", "red_skull")
-        names = ("Crossbones", "Absorbing Man", "Taskmaster", "Zola", "Red Skull")
-        if game.scene.campaign.name not in names:
+        campaign = game.scene.campaign
+        names = MOBILE_STAGES[campaign.campaign_id]
+        name = campaign.name
+        if campaign.campaign_id == "fear_no_evil" and name != "Kingpin":
+            villain, sep, name = name.partition(" / ")
+            if villain not in {"Bullseye", "Electro", "Hammerhead", "Purple Man", "Typhoid Mary"} or not sep or name == "Kingpin":
+                return None
+        if name not in names:
             return None
-        i = names.index(game.scene.campaign.name)
-        return stages, i
+        return names, name
 
     async def mobile_campaign_result(self, request: web.Request) -> web.Response:
         from dataclasses import asdict
@@ -77,28 +148,42 @@ class GameServerNewGame(GameServerBase):
             game_id = int(request.query.get("game_id", "")) if request.method == "GET" else (await request.json()).get("game_id")
         except Exception:
             return web.json_response({"error": "Invalid game ID"}, status=400)
-        result = self._red_skull_victory(game_id)
+        result = self._mobile_campaign_victory(game_id)
         if result is None:
             return web.json_response({"error": "No eligible campaign victory"}, status=409)
-        stages, i = result
+        names, name = result
         game = self.game
         campaign = game.scene.campaign
-        next_stage = stages[i+1] if i+1 < len(stages) else ""
-        payload = {"stage": stages[i], "next_stage": next_stage, "expert": campaign.expert}
-        if request.method == "GET":
-            return web.json_response(payload)
-        # Explicit user confirmation only. Keep existing choices and mark a
-        # stage once; repeating the same victory cannot duplicate its reward.
+        cid = campaign.campaign_id
+        stages = list(names.values())
+        stage = names[name]
         try:
-            log = dict(CampaignSettings.Load().get("rise_of_red_skull", campaign.campaign_log))
+            log = dict(CampaignSettings.Load().get(cid, campaign.campaign_log))
             completed = set(log.get("_mobile_completed_stages", "").split(";"))
-            if stages[i] not in completed:
-                completed.add(stages[i])
+            if cid == "fear_no_evil":
+                def available(title, key):
+                    return (key not in completed and key != stage
+                            and log.get(title + " Status") not in ("Completed", "Failed")
+                            and not (log.get(title + " Progress", "").isdigit()
+                                     and int(log[title + " Progress"]) >= 3))
+                next_stage = "" if stage == "kingpin" else next(
+                    (key for title, key in names.items() if available(title, key)), "")
+            else:
+                i = stages.index(stage)
+                next_stage = stages[i+1] if i+1 < len(stages) else ""
+            payload = {"campaign_id": cid, "stage": stage, "next_stage": next_stage, "expert": campaign.expert}
+            if request.method == "GET":
+                return web.json_response(payload)
+            if stage not in completed:
+                completed.add(stage)
+                if cid == "fear_no_evil" and stage != "kingpin":
+                    log[name + " Status"] = "Completed"
+                    log[name + " Villain"] = campaign.name.split(" / ")[0]
                 for player in game.world.const_players:
                     key = f"Player {player.player_id+1} Remaining hit points"
                     log[key] = str(max(0, int(player.GetIdentity().health))) if not player.is_eliminated else "0"
                 log["_mobile_completed_stages"] = ";".join(stage for stage in stages if stage in completed)
-                CampaignSettings.Update("rise_of_red_skull", log)
+                CampaignSettings.Update(cid, log)
             payload["heroes"] = [asdict(hero) for hero in game.scene.players]
         except Exception as exc:
             Log.Warn("CAMPAIGN_SETTINGS", f"Could not record campaign victory: {exc}")

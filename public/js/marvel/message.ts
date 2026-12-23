@@ -95,7 +95,7 @@ export class Message {
             if(!response.ok)throw Error(result.error||'캠페인 기록 실패');
             const url=new URL(result.next_stage?'/scene':'/main',location.origin);
             if(result.next_stage){
-                url.searchParams.set('campaign','rise_of_red_skull');
+                url.searchParams.set('campaign',result.campaign_id);
                 url.searchParams.set('scenario',result.next_stage);
                 url.searchParams.set('reward','1');
                 if(result.expert)url.searchParams.set('expert','1');

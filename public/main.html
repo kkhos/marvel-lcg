@@ -113,39 +113,57 @@ function doReplay(file_name) {
     </script>
 
 <dialog id="campaign-menu" aria-labelledby="campaign-menu-title">
-  <header><h2 id="campaign-menu-title">캠페인 · 레드 스컬의 부상</h2><button type="button" onclick="document.getElementById('campaign-menu').close()">닫기 ×</button></header>
-  <p id="campaign-menu-status" role="status">기록지를 불러오는 중…</p>
-  <p>시나리오를 순서대로 선택하세요. 캠페인 기록지는 다음 게임의 준비 화면에서 확인하고 수정할 수 있습니다.</p>
-  <div class="campaign-stage-list">
-    <button type="button" data-stage="crossbones">1 · Crossbones</button>
-    <button type="button" data-stage="absorbing_man">2 · Absorbing Man</button>
-    <button type="button" data-stage="taskmaster">3 · Taskmaster</button>
-    <button type="button" data-stage="zola">4 · Zola</button>
-    <button type="button" data-stage="red_skull">5 · Red Skull</button>
-  </div>
+  <header><h2 id="campaign-menu-title">캠페인 선택</h2><button type="button" onclick="document.getElementById('campaign-menu').close()">닫기 ×</button></header>
+  <select id="campaign-book" aria-label="캠페인 선택" style="background:#183c32;color:white;font-size:16px;width:100%;min-height:40px;border:1px solid #83ad99;border-radius:6px;padding:5px"></select>
+  <p id="campaign-menu-status" role="status"></p>
+  <div class="campaign-stage-list"></div>
   <p class="campaign-menu-note">승리 결과에서 기록한 시나리오는 완료 표시됩니다. 다음 시나리오 준비 화면에서 보상을 직접 확인하고 저장하세요.</p>
 </dialog>
+<script src="/public/js/menu/mobile-campaigns.js"></script>
 <script>
 const campaignMenu=document.getElementById('campaign-menu');
 document.getElementById('campaign-menu-entry').hidden=
     !/Android|iPhone|iPad/i.test(navigator.userAgent)&&!matchMedia('(pointer:coarse)').matches;
-for(const b of campaignMenu.querySelectorAll('[data-stage]')){
-    b.onclick=()=>Open('scene?campaign=rise_of_red_skull&scenario='+encodeURIComponent(b.dataset.stage));
-}
+const campaignBook=document.getElementById('campaign-book');
+for(const [id,c] of Object.entries(window.mobileCampaigns))campaignBook.add(new Option(c.title,id));
+const remembered=sessionStorage.getItem('mobile-campaign-book');
+if(Object.hasOwn(window.mobileCampaigns,remembered))campaignBook.value=remembered;
+campaignBook.onchange=showCampaign;
+let campaignRequest=0;
 async function showCampaign(){
+    const request=++campaignRequest,id=campaignBook.value;
+    const list=campaignMenu.querySelector('.campaign-stage-list');
+    list.replaceChildren();
+    sessionStorage.setItem('mobile-campaign-book',id);
+    const flexible=id==='fear_no_evil';
+    for(const [key,name] of Object.entries(window.mobileCampaigns[id].stages)){
+        const b=document.createElement('button');
+        b.type='button';
+        b.dataset.stage=key;
+        b.dataset.label=b.textContent=(flexible?(key==='kingpin'?'최종전 · ':''):(list.children.length+1)+' · ')+name;
+        b.onclick=()=>Open('scene?campaign='+encodeURIComponent(id)+'&scenario='+encodeURIComponent(key));
+        list.append(b);
+    }
     if(!campaignMenu.open)campaignMenu.showModal();
     const status=document.getElementById('campaign-menu-status');
     status.textContent='기록지를 불러오는 중…';
     try{
         const response=await fetch('/get_campaign_settings',{cache:'no-store'});
-        if(!response.ok)throw Error('Campaign settings unavailable');
-        const log=(await response.json()).rise_of_red_skull;
+        if(!response.ok)throw Error();
+        const log=(await response.json())[id];
+        if(request!==campaignRequest)return;
         const completed=new Set((log?._mobile_completed_stages||'').split(';'));
-        const stages=[...campaignMenu.querySelectorAll('[data-stage]')];
-        for(const b of stages){if(!b.dataset.label)b.dataset.label=b.textContent;b.textContent=(completed.has(b.dataset.stage)?'✓ ':'')+b.dataset.label;}
+        const stages=[...list.children];
+        for(const b of stages){
+            const name=window.mobileCampaigns[id].stages[b.dataset.stage];
+            const state=log?.[name+' Status'];
+            if(completed.has(b.dataset.stage)||state==='Completed')b.textContent='✓ '+b.dataset.label;
+            else if(state==='Failed'||Number(log?.[name+' Progress'])>=3)b.textContent='실패 · '+b.dataset.label;
+        }
         const next=stages.find(b=>!completed.has(b.dataset.stage));
-        status.textContent=log&&Object.keys(log).length?(next?'저장된 기록지 · 다음 미완료: '+next.dataset.label:'모든 시나리오 기록 완료'):'새 캠페인 · 저장된 기록지 없음';
-    }catch(e){status.textContent='기록지 상태를 확인하지 못했습니다. 준비 화면에서 다시 확인하세요.';}
+        status.textContent=flexible?'사건을 고른 뒤 빌런을 선택하세요. 마지막은 킹핀전입니다.':
+            log&&Object.keys(log).length?(next?'다음 미완료 · '+next.dataset.label:'모든 시나리오 기록 완료'):'새 캠페인 · 저장된 기록지 없음';
+    }catch(e){if(request===campaignRequest)status.textContent='기록지 상태를 확인하지 못했습니다. 준비 화면에서 다시 확인하세요.';}
 }
 </script>
 <dialog id="saved-games" style="background:#172a23;color:white;border:1px solid #759b85;border-radius:12px;width:min(80vw,650px);max-height:85dvh;overflow:auto">

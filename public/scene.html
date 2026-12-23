@@ -1553,7 +1553,7 @@ p:has(#timeout_text) {
                     const jsonData = {}
                     // Preserve mobile completion metadata across ordinary log
                     // edits and scenario launches. Clear uses the existing endpoint.
-                    if(campaign_id === "rise_of_red_skull" && savedCampaignSettings[campaign_id]?._mobile_completed_stages)
+                    if(campaign_id && savedCampaignSettings[campaign_id]?._mobile_completed_stages)
                         jsonData._mobile_completed_stages = savedCampaignSettings[campaign_id]._mobile_completed_stages;
                     const container = document.querySelector('#campaign_log_container')
                     const inputs = container.querySelectorAll('input[type="text"], input[type="number"], select')
@@ -2803,6 +2803,7 @@ p:has(#timeout_text) {
         });
     }
 </script>
+<script src="/public/js/menu/mobile-campaigns.js" defer></script>
 <script src="/public/js/menu/campaign-pack.js" defer></script>
 <script src="/public/js/menu/mobile-launcher.js" defer></script>
 </body>

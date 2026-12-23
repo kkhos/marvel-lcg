@@ -6,16 +6,24 @@
   if(fields.some(f=>f?.tagName!=='FIELDSET'))return;
   const [sc,split,standard,modular,hero,game]=fields;
   const params=new URLSearchParams(location.search);
-  const campaignEntry=params.get('campaign')==='rise_of_red_skull';
-  const campaignPack='4. The Rise of Red Skull';
-  const campaignStages=['crossbones','absorbing_man','taskmaster','zola','red_skull'];
-  const requestedStage=campaignStages.includes(params.get('scenario'))?params.get('scenario'):'crossbones';
+  const campaignId=params.get('campaign');
+  const definition=Object.hasOwn(window.mobileCampaigns,campaignId)?window.mobileCampaigns[campaignId]:null;
+  const campaignEntry=!!definition;
+  const campaignPack=definition?.pack;
+  const campaignStages=Object.keys(definition?.stages||{});
+  const requestedStage=campaignStages.includes(params.get('scenario'))?params.get('scenario'):campaignStages[0];
+  const flexible=campaignId==='fear_no_evil';
+  function activeStage(){
+    const active=q('#set-content button.click[data-scenario]');
+    if(flexible&&active?.dataset.choiceType==='underling')return q('#split-scenarios button.click[data-scenario]')?.value;
+    return active?.value.replace(/_expert$/,'');
+  }
   let campaignInitialized=false;
   const rewardEntry=campaignEntry&&params.get('reward')==='1';
   let rewardReviewed=!rewardEntry, rewardOpening=false;
   let handoff=null;
   if(rewardEntry){
-    try{const item=JSON.parse(sessionStorage.getItem('mobile-campaign-handoff')||'null');if(item?.next_stage===requestedStage&&Array.isArray(item.heroes))handoff=item;}catch{}
+    try{const item=JSON.parse(sessionStorage.getItem('mobile-campaign-handoff')||'null');if(item?.campaign_id===campaignId&&item.next_stage===requestedStage&&Array.isArray(item.heroes))handoff=item;}catch{}
   }
   const shell=el('main','ml-shell'),header=el('header','ml-header'),title=el('h1'),steps=el('span','ml-steps'),body=el('div','ml-body'),foot=el('footer','ml-footer'),msg=el('span','ml-muted');
   let stage=0,slot=1,selected=null,loaded=false,kind='starter',catalogReady=!!window.setupCatalogReady;
@@ -235,15 +243,15 @@
       }
     });
   }
-  if(campaignEntry){advanced.prepend(campaignLogButton);summary.prepend(el('p','ml-muted','레드 스컬의 부상 · 보상 및 이월 상태는 캠페인 기록지에서 직접 관리합니다.'));}
+  if(campaignEntry){advanced.prepend(campaignLogButton);summary.prepend(el('p','ml-muted',definition.title+' · 보상 및 이월 상태는 캠페인 기록지에서 직접 관리합니다.'));}
   function syncCampaign(pack,active){
     if(!campaignEntry)return true;
     const selector=q('#campaign_selector');
     if(!selector||pack?.dataset.package!==campaignPack||!active||
-       !campaignStages.includes(active.value.replace(/_expert$/,''))||
-       ![...selector.options].some(o=>o.value==='rise_of_red_skull'))return false;
-    if(selector.value!=='rise_of_red_skull'){
-      selector.value='rise_of_red_skull';selector.dispatchEvent(new Event('change',{bubbles:true}));
+       !campaignStages.includes(activeStage())||
+       ![...selector.options].some(o=>o.value===campaignId))return false;
+    if(selector.value!==campaignId){
+      selector.value=campaignId;selector.dispatchEvent(new Event('change',{bubbles:true}));
     }
     selector.disabled=true;
     const labels={'Remaining hit points':'남은 체력','Obligations':'의무 카드','Tech Upgrade':'기술 업그레이드','tech upgrade removed from campaign':'기술 업그레이드 캠페인에서 제거','Basic Upgrade':'기본 업그레이드','Basic Condition replaced with Improved side':'기본 카드를 향상된 면으로 교체','Rescued Allies':'구출한 동료','Experimental Weapons added to encounter deck':'조우 덱에 추가된 실험용 무기','Number of delay counters on main scheme':'주요 음모의 지연 카운터 수','Players engaged with minions':'하수인과 교전한 플레이어','Allies removed from the campaign':'캠페인에서 제거한 동료'};
@@ -334,7 +342,7 @@
     finalInfo.textContent='조우 세트 '+document.querySelectorAll('#encounter-sets button.click,#modular-sets button.click').length+'개 · 플레이어 '+count+'명';
     refreshQuick();advancedButton.hidden=stage!==2;
     const selectedPreset=active?.dataset.scenario?JSON.parse(active.dataset.scenario):null;
-    const campaignValid=!campaignEntry||(campaignReady&&scenario&&selectedPreset?.name===scenario.name&&!!selectedPreset.expert===!!scenario.expert);
+    const campaignValid=!campaignEntry||(campaignReady&&scenario&&(flexible&&selectedPreset?.kind==='underling'?selectedPreset.name+' / '+definition.stages[activeStage()]:selectedPreset?.name)===scenario.name&&!!selectedPreset.expert===!!scenario.expert);
     next.disabled=difficultyBusy||!campaignValid||(stage===2&&!rewardReviewed)||(stage===0?!catalogReady||!scenario:!count||!scenario);
     msg.textContent=stage===0?(scenario?(scenario.name||active?.title||'시나리오 선택 완료')+' · '+(scenario.expert?'전문가 모드':'일반 모드'):catalogReady?'빌런과 난이도를 선택하세요.':'시나리오 불러오는 중…'):stage===1?'히어로와 덱을 선택하세요.':'선택한 구성으로 게임을 시작합니다.';
   }
@@ -354,11 +362,31 @@
     catalogReady=true;const sets=[...document.querySelectorAll('#set-images>.set:not(.disable)')];
     catalogStatus.textContent=sets.length?'확장팩을 선택한 다음 빌런 카드를 선택하세요.':'사용 가능한 시나리오가 없습니다.';
     if(campaignEntry){
-      catalogStatus.textContent='레드 스컬의 부상 · 시나리오 5종';
+      catalogStatus.textContent=definition.title+(flexible?' · 사건과 빌런을 선택하세요':' · 시나리오 '+campaignStages.length+'종');
       if(!campaignInitialized){
         campaignInitialized=true;
         const pack=sets.find(p=>p.dataset.package===campaignPack);
-        if(pack){pack.click();const stageButton=[...document.querySelectorAll('#set-content button[data-scenario]')].find(b=>b.value===requestedStage+(params.get('expert')==='1'?'_expert':'')&&!b.disabled);stageButton?.click();
+        if(pack){
+          pack.click();
+          const paired=flexible&&requestedStage!=='kingpin';
+          const suffix=params.get('expert')==='1'?'_expert':'';
+          const choices=[...document.querySelectorAll('#set-content button[data-scenario]:not(:disabled)')];
+          const stageButton=paired?
+            [...document.querySelectorAll('#split-scenarios button[data-scenario]')].find(b=>b.value===requestedStage):
+            choices.find(b=>b.value===requestedStage+suffix);
+          stageButton?.click();
+          if(paired){
+            // A case and its underling are selected independently.
+            Promise.resolve(campaignSettingsReady).then(()=>{
+              if(q('#set-content button.click')||!stageButton?.classList.contains('click'))return;
+              const log=savedCampaignSettings[campaignId]||{};
+              const used=Object.entries(log).filter(([k])=>k.endsWith(' Villain')).map(([,v])=>v);
+              const pool=choices.filter(b=>b.dataset.choiceType==='underling'&&b.value.endsWith('_expert')===!!suffix);
+              const target=pool.find(b=>b.title===log[definition.stages[requestedStage]+' Villain'])||
+                pool.find(b=>!used.includes(b.title))||pool[0];
+              target?.click();
+            });
+          }
           if(rewardEntry&&!rewardOpening){
             rewardOpening=true;
             (async()=>{
@@ -366,8 +394,8 @@
               // Never open a blank log over the previous campaign's data.
               await (campaignSettingsReady||Promise.resolve());
               for(let i=0;i<300;i++){
-                if(scenario&&q('#campaign_selector').value==='rise_of_red_skull'&&q('#set-content button.click')===stageButton){
-                  if(handoff?.heroes.length){handoff.heroes.slice(0,4).forEach((h,i)=>SetHero(h,i+1));go(2);}
+                if(scenario&&q('#campaign_selector').value===campaignId&&activeStage()===requestedStage){
+                  if(handoff?.heroes.length){handoff.heroes.slice(0,4).forEach((h,i)=>SetHero(h,i+1));go(paired?0:2);}
                   else go(1);
                   campaignLogButton.click();
                   return;
@@ -415,8 +443,8 @@
     `;
     const bar=el('nav'),book=el('select'),page=el('select'),area=el('div','pages'),img=el('img'),error=el('p','','이미지를 불러올 수 없습니다.');
     book.setAttribute('aria-label','캠페인');page.setAttribute('aria-label','페이지');
-    const names={cover:'표지',nyc_map:'뉴욕 지도',scen_protection_racket:'보호비 갈취',scen_raft_breakout:'래프트 탈옥',scen_art_museum_heist:'미술관 강도',scen_the_getaway:'도주',scen_stop_the_presses:'인쇄 중단'};
-    const label=k=>names[k]||k.replace(/^ch(\d+)_intro_0/,'$1장 · ').replace(/^ending_0/,'엔딩 · ').replace(/^cw_0/,'시빌 워 · ');
+    const names={cover:'표지',nyc_map:'뉴욕 지도',scen_protection_racket:'래프트 탈옥',scen_raft_breakout:'미술관 강도',scen_art_museum_heist:'도주',scen_the_getaway:'인쇄 중단',scen_stop_the_presses:'킹핀'};
+    const label=k=>book.value==='fear_no_evil'&&k==='ch1_intro_02'?'보호비 갈취':names[k]||k.replace(/^ch(\d+)_intro_0/,'$1장 · ').replace(/^ending_0/,'엔딩 · ').replace(/^cw_0/,'시빌 워 · ');
     for(const [key,[name]] of Object.entries(books))book.add(new Option(name,key));
     let chapterPages=null;
     const currentPages=()=>chapterPages||books[book.value][1];
@@ -438,7 +466,7 @@
       }catch{if(current===request)error.hidden=false;}
     }
     function choose(first,chapterOnly=false){
-      chapterPages=chapterOnly?books[book.value][1].filter(k=>k.startsWith(first.slice(0,-2))):null;
+      chapterPages=chapterOnly?(flexible?[first]:books[book.value][1].filter(k=>k.startsWith(first.slice(0,-2)))):null;
       book.disabled=chapterOnly;
       zoom.textContent='한 장 보기';area.classList.remove('fit');
       page.replaceChildren();
@@ -455,25 +483,28 @@
     area.append(img,error);reader.append(bar,area);document.head.append(styles);document.body.append(reader);
     function openBook(chapterOnly){
       if(reader.open)return;
-      const active=q('#set-content button.click[data-scenario]');
-      const index=campaignStages.indexOf(active?.value.replace(/_expert$/,'')||requestedStage);
-      book.value='rise_of_red_skull';
+      const id=activeStage(),index=campaignStages.indexOf(id);
       if(index<0)return;
-      choose('ch'+(index+1)+'_intro_01',chapterOnly);
+      book.value=campaignId;
+      // Existing pack keys for these scenes are offset by one. Match the artwork.
+      const scenes={protection_racket:'ch1_intro_02',the_raft_breakout:'scen_protection_racket',art_museum_heist:'scen_raft_breakout',the_getaway:'scen_art_museum_heist',stop_the_presses:'scen_the_getaway',kingpin:'scen_stop_the_presses'};
+      const first=flexible?scenes[id]:'ch'+(index+1)+'_intro_01';
+      if(!books[campaignId][1].includes(first))return;
+      choose(first,chapterOnly);
       reader.showModal();
     }
     const read=button('만화 보기',()=>openBook(false));
     let lastChapter='';
     openChapterWhenReady=()=>{
-      const active=q('#set-content button.click[data-scenario]');
-      const id=active?.value.replace(/_expert$/,'');
+      const id=activeStage();
       if(!read.isConnected||!rewardReviewed||!campaignStages.includes(id)||id===lastChapter||reader.open||settingsDialog.open)return;
       lastChapter=id;
       openBook(true);
     };
     settingsDialog.addEventListener('close',openChapterWhenReady);
-    const comicStage=q('#set-content');
-    comicStage.addEventListener('click',()=>queueMicrotask(openChapterWhenReady));
+    for(const id of ['#set-content','#split-scenarios']){
+      q(id).addEventListener('click',()=>queueMicrotask(openChapterWhenReady));
+    }
     read.id='ml-read';
     pack.installed().then(ok=>{
       if(!ok)return;
